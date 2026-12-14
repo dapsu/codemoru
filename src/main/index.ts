@@ -1,9 +1,10 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { type Command, type Result } from '../shared/contracts'
 import { openStore } from './storage/open'
+import { catalog } from '../features/projects/catalog'
 import { trustedRequest } from './ipc'
 
 async function start() {
@@ -43,8 +44,32 @@ async function start() {
         store.close()
         store = next
       }
-      return { ok: true, data: { mode: store.mode, projects: await store.listProjects() } }
-    } catch {
+      const api = catalog(store)
+      switch (command.kind) {
+        case 'registerProject': {
+          if (store.mode !== 'live') throw new Error()
+          const choice = await dialog.showOpenDialog(win, {
+            properties: ['openDirectory'],
+            title: 'Git 저장소 선택'
+          })
+          if (!choice.canceled) await api.registerProject(choice.filePaths[0])
+          break
+        }
+        case 'select':
+          api.select(command.projectId, command.spaceId)
+          break
+        case 'createGroup':
+          api.createGroup(command.projectId, command.name, command.integrationRef)
+          break
+        case 'addTask':
+          api.addTask(command.spaceId, command.title, command.stage)
+          break
+        case 'toggleTask':
+          api.toggleTask(command.id)
+          break
+      }
+      return { ok: true, data: await api.workspace() }
+    } catch (error) {
       return { ok: false, code: 'failed', recovery: '입력과 저장 경로를 확인하고 다시 시도하세요.' }
     } finally {
       busy = false

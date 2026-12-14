@@ -1,3 +1,5 @@
+import projects from './001-projects.sql?raw'
+import demo from './demo.sql?raw'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,7 +10,8 @@ const migrations = [
   CREATE TABLE projects (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, root TEXT, commonDir TEXT UNIQUE, prTarget TEXT
   );
-`
+`,
+  projects
 ]
 
 export function openStore(mode: Mode, root: string) {
@@ -35,6 +38,7 @@ export function openStore(mode: Mode, root: string) {
       if (version > migrations.length) throw new Error('Unsupported schema')
       for (let i = version; i < migrations.length; i++) {
         db.exec(migrations[i])
+        if (mode === 'demo' && i === 1) db.exec(demo)
         if (mode === 'demo' && i === 0) {
           db.exec("INSERT INTO projects(id, name, prTarget) VALUES('loopbox', 'Loopbox', 'main')")
         }

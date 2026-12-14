@@ -1,7 +1,10 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import type { Workspace, Result } from '../shared/contracts'
 
 export const state = shallowRef<Workspace>()
+export const project = computed(() => state.value?.projects.find((p) => p.id === state.value?.projectId))
+export const space = computed(() => state.value?.spaces.find((s) => s.id === state.value?.spaceId))
+export const group = computed(() => state.value?.groups.find((g) => g.id === space.value?.groupId))
 export const error = ref('')
 export const busy = ref(false)
 export const api = window.codemoru

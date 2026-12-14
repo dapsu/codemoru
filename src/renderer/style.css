@@ -1,0 +1,293 @@
+:root {
+  font:
+    14px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    'Apple SD Gothic Neo',
+    sans-serif;
+  color: #20222d;
+  letter-spacing: -0.25px;
+  --purple: #6155de;
+  --line: #e6e7ee;
+  --muted: #73798d;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p,
+dd,
+dl {
+  margin: 0;
+}
+#app,
+.panes {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.page {
+  flex: 1;
+  min-width: 0;
+  padding: 26px clamp(20px, 2.4vw, 44px);
+  container-type: inline-size;
+  overflow: auto;
+}
+article {
+  max-width: 1000px;
+  margin: auto;
+  padding-bottom: 36px;
+}
+h1 {
+  font-size: 26px;
+  letter-spacing: -1px;
+}
+h2 {
+  font-size: 17px;
+}
+small,
+dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+button,
+input,
+select {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+button,
+.row,
+header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+button {
+  background: transparent;
+  border: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  justify-content: center;
+}
+button:hover {
+  background: #efedfc;
+  color: var(--purple);
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+button.active {
+  background: #eae8fd;
+  color: #5649ce;
+  font-weight: 600;
+}
+svg {
+  flex: none;
+}
+svg.lucide[width='24'] {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+}
+header h2,
+.bar strong {
+  flex: 1;
+}
+.brand button {
+  margin-left: auto;
+}
+strong,
+header small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar {
+  height: 56px;
+  flex: none;
+  font-size: 13px;
+  padding: 0 19px;
+  border-bottom: 1px solid var(--line);
+}
+.details {
+  padding: 24px 21px;
+  width: clamp(249px, 24vw, 345px);
+  border-left: 1px solid var(--line);
+  background: #fcfcfe;
+  overflow: auto;
+}
+dl {
+  margin: 19px 0;
+  border: 1px solid var(--line);
+  padding: 15px 17px;
+  background: white;
+  border-radius: 11px;
+}
+dt:not(:first-child) {
+  margin-top: 17px;
+}
+dd,
+small,
+h1 {
+  overflow-wrap: anywhere;
+}
+dd {
+  margin-top: 3px;
+  font-size: 13px;
+}
+.primary,
+.outline {
+  font-size: 13px;
+  font-weight: 550;
+  padding: 8px 13px;
+  box-shadow: 0 1px 2px #2221;
+}
+.primary {
+  color: white;
+  background: var(--purple);
+  border: 1px solid #5447c9;
+}
+.primary:hover {
+  background: #5044c4;
+  color: white;
+}
+.card,
+.outline,
+select,
+input {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+}
+.card {
+  overflow: hidden;
+}
+.tag {
+  font-size: 12px;
+  display: inline-flex;
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: #f1f2f6;
+  color: #666c80;
+}
+.analysis {
+  color: #3276cf;
+}
+.design {
+  color: #6557df;
+}
+.implementation {
+  color: #ad6715;
+}
+.review {
+  color: #22825f;
+}
+.tag:is(.analysis, .design, .implementation, .review) {
+  background: color-mix(in srgb, currentColor 9%, white);
+}
+.empty,
+.welcome {
+  text-align: center;
+  color: var(--muted);
+  padding: 24px;
+}
+.welcome {
+  padding-top: 15vh;
+}
+.welcome h1 {
+  margin: 14px 0 5px;
+  color: #242637;
+}
+.welcome button {
+  margin: 20px auto;
+}
+dialog {
+  width: min(460px, 90vw);
+  border: 0;
+  border-radius: 16px;
+  padding: 24px;
+  color: inherit;
+  box-shadow: 0 20px 80px #17162b30;
+}
+dialog::backdrop {
+  background: #18183355;
+}
+dialog h2 {
+  font-size: 19px;
+}
+form label {
+  display: block;
+  margin: 15px 0 8px;
+  font-weight: 550;
+}
+select,
+input {
+  padding: 9px;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 400;
+}
+form label :is(input, select) {
+  margin-top: 6px;
+}
+form .primary {
+  margin-top: 19px;
+  width: 100%;
+}
+.error {
+  color: #a33b3b;
+  font-size: 13px;
+  margin: 10px 0;
+}
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #282838;
+  color: white;
+  padding: 9px 16px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.loading {
+  position: fixed;
+  inset: 0;
+  cursor: progress;
+}
+@media (max-width: 1050px) {
+  .details {
+    width: 235px;
+    padding: 18px 14px;
+  }
+  .page {
+    padding: 20px 16px;
+  }
+}
+.pending {
+  padding: 8px 20px;
+  background: #fff6de;
+}
+.details button {
+  margin: 12px 0;
+}
+main {
+  background: white;
+}
+body:has(dialog[open]) .toast {
+  display: none;
+}
