@@ -291,3 +291,22 @@ main {
 body:has(dialog[open]) .toast {
   display: none;
 }
+.chat-pane {
+  width: clamp(320px, 30vw, 450px);
+  background: #fcfcfe;
+  border-left: 1px solid var(--line);
+  flex: none;
+}
+.bar button {
+  white-space: nowrap;
+}
+dialog .preview {
+  padding: 12px;
+  margin: 10px 0 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow: auto;
+  background: #f6f6fb;
+  border-radius: 10px;
+}

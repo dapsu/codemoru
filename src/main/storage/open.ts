@@ -1,3 +1,4 @@
+import sessionSchema from './002-sessions.sql?raw'
 import access from './access.sql?raw'
 import worktrees from './worktrees.sql?raw'
 import projects from './001-projects.sql?raw'
@@ -15,7 +16,8 @@ const migrations = [
 `,
   projects,
   worktrees,
-  access
+  access,
+  sessionSchema
 ]
 
 export function openStore(mode: Mode, root: string) {

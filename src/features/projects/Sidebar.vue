@@ -14,6 +14,7 @@ import {
   Archive
 } from '@lucide/vue'
 import { state, project, run, api, busy } from '../../renderer/workspace'
+import { chat } from '../sessions/chat'
 import Modal from '../../renderer/Modal.vue'
 defineEmits<{ newSpace: []; hide: [] }>()
 const folded = ref<Record<string, boolean>>({})
@@ -115,7 +116,8 @@ async function saveGroup() {
           >
             <component :is="s.stage ? CircleDot : CircleDashed" :class="s.stage ?? ''" :size="15" /><span>{{
               s.topic
-            }}</span>
+            }}</span
+            ><small v-if="chat?.waiting[s.id]" class="tag">대기 {{ chat.waiting[s.id] }}</small>
           </button>
         </template>
       </section>
@@ -130,7 +132,8 @@ async function saveGroup() {
             :class="{ active: s.id === state.spaceId }"
             @click="run(api.select({ projectId: project!.id, spaceId: s.id }))"
           >
-            <span>{{ s.topic }}</span>
+            <span>{{ s.topic }}</span
+            ><small v-if="chat?.waiting[s.id]" class="tag">대기 {{ chat.waiting[s.id] }}</small>
           </button>
         </template>
       </section>

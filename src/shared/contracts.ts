@@ -1,5 +1,6 @@
 export type Id = string
-export type Provider = 'codex' | 'claude'
+export const providerNames = { codex: 'Codex', claude: 'Claude' } as const
+export type Provider = keyof typeof providerNames
 export const stages = {
   analysis: '요구사항 분석',
   design: '기능 설계',
@@ -101,4 +102,82 @@ export interface Worktree {
   primary: boolean
   managed: boolean
   id?: Id
+}
+
+export type Route = 'subscription' | 'api' | 'demo'
+export type SessionStatus =
+  | 'running'
+  | 'waitingInput'
+  | 'waitingApproval'
+  | 'completed'
+  | 'cancelled'
+  | 'failed'
+  | 'interrupted'
+export type EventKind =
+  | 'user'
+  | 'delta'
+  | 'tool'
+  | 'approval'
+  | 'decision'
+  | 'link'
+  | 'input'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'remote'
+export interface EventPayload {
+  text?: string
+  requestId?: Id
+  thread?: Id
+  remoteTurn?: Id
+  permitted?: boolean
+}
+export interface SessionEvent {
+  sessionId: Id
+  turnId: Id
+  eventId: Id
+  seq: number
+  kind: EventKind
+  payload: EventPayload
+}
+export interface Session {
+  id: Id
+  spaceId: Id
+  provider: Provider
+  title: string
+  role: 'lead' | 'child' | 'free'
+  parentId: Id | null
+  model: string
+  draft: string
+  status: SessionStatus
+  turnId: Id | null
+  thread: Id | null
+  route: Route | null
+  events: SessionEvent[]
+}
+export interface Conversation {
+  sessions: Session[]
+  waiting: Record<Id, number>
+  selected: Id | null
+}
+export type ChatAction =
+  | { kind: 'list' }
+  | { kind: 'create'; provider: Provider; title: string; role?: Session['role']; parentId?: Id | null }
+  | { kind: 'select'; id: Id }
+  | { kind: 'deleteSession'; id: Id; turnId: Id | null }
+  | { kind: 'draft'; id: Id; text: string; model: string }
+  | { kind: 'send'; id: Id; text: string; model: string; route: Route }
+  | { kind: 'cancel'; id: Id; turnId: Id }
+  | { kind: 'decide'; id: Id; turnId: Id; requestId: Id; allow: boolean }
+  | { kind: 'resume'; id: Id }
+export type ChatRequest = { mode: Mode; spaceId: Id } & ChatAction
+export type ChatResult = { ok: true; data: Conversation } | { ok: false; recovery: string }
+export interface ChatBridge {
+  request(input: ChatRequest): Promise<ChatResult>
+  subscribe(listener: () => void): () => void
+}
+
+export interface ModelOption {
+  value: string
+  displayName: string
 }

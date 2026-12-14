@@ -1,14 +1,15 @@
+import { controller } from '../features/sessions/controller'
 import { app, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { type Command, type Result } from '../shared/contracts'
+import { type Command, type Result, type ChatRequest, type ChatResult } from '../shared/contracts'
 import { openStore } from './storage/open'
 import { leases } from '../features/access/lease'
 import { actions } from '../features/access/policy'
 import { provision } from '../features/worktrees/provision'
 import { catalog } from '../features/projects/catalog'
-import { trustedRequest } from './ipc'
+import { trustedFrame, trustedRequest } from './ipc'
 
 const recovery: Record<string, string> = {
   environment: '환경 파일이 포함된 브랜치입니다. 기존 워크트리를 연결하거나 연결 없이 시작하세요.',
@@ -49,6 +50,22 @@ async function start() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   win.webContents.session.setPermissionRequestHandler((_contents, _permission, reply) => reply(false))
+  const notify = () => {
+    if (!win.isDestroyed() && win.webContents.getURL() === page) win.webContents.send('codemoru:changed')
+  }
+  function openChats() {
+    return controller(store, notify)
+  }
+  let chats = openChats()
+  let switching = false
+  ipcMain.handle('codemoru:chat', async (event, input: ChatRequest): Promise<ChatResult> => {
+    try {
+      if (!trustedFrame(event, win.webContents, page) || switching) throw new Error('deny')
+      return { ok: true, data: await chats.request(input) }
+    } catch {
+      return { ok: false, recovery: '요청을 처리할 수 없습니다. 연결과 세션 상태를 확인하세요.' }
+    }
+  })
   let busy = false
   ipcMain.handle('codemoru', async (event, command: Command): Promise<Result> => {
     if (!trustedRequest(event, win.webContents, page, command?.kind)) {
@@ -59,11 +76,15 @@ async function start() {
     try {
       if (command.kind === 'switchMode') {
         if (command.mode !== 'live' && command.mode !== 'demo') throw new Error()
+        if (chats.busy()) throw new Error('busy')
+        switching = true
         const next = openStore(command.mode, root)
         await leases(next).recoverLocal()
         writeFileSync(profile, command.mode)
+        chats.close()
         store.close()
         store = next
+        chats = openChats()
       }
       const api = catalog(store)
       switch (command.kind) {
@@ -77,6 +98,7 @@ async function start() {
           break
         }
         case 'archive':
+          if (chats.activeIn(command.spaceId)) throw new Error('busy')
           await actions(store).archive(command.spaceId, command.archived)
           break
         case 'detach':
@@ -138,13 +160,17 @@ async function start() {
       if (Object.hasOwn(recovery, code)) return { ok: false, code, recovery: recovery[code] }
       return { ok: false, code: 'failed', recovery: '입력과 저장 경로를 확인하고 다시 시도하세요.' }
     } finally {
+      switching = false
       busy = false
     }
   })
   win.on('close', (event) => {
     if (busy) event.preventDefault()
   })
-  app.on('will-quit', () => store.close())
+  app.on('will-quit', () => {
+    chats.close()
+    store.close()
+  })
   await win.loadURL(page)
 }
 app.on('window-all-closed', () => app.quit())

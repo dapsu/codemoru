@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { PanelLeft, PanelRight, GitBranch, FolderPlus, RefreshCw } from '@lucide/vue'
+import ChatPanel from '../features/sessions/ChatPanel.vue'
 import NewSpace from '../features/worktrees/NewSpace.vue'
 import SpaceActions from '../features/access/SpaceActions.vue'
 import Sidebar from '../features/projects/Sidebar.vue'
@@ -9,9 +10,18 @@ import { api, busy, error, group, project, run, space, state } from './workspace
 import './style.css'
 const left = ref(true)
 const right = ref(true)
+const conversation = ref(false)
 const creating = ref(false)
 const reconnect = ref<string>()
 
+function toggleChat() {
+  conversation.value = !conversation.value || !right.value
+  right.value = true
+}
+function toggleDetails() {
+  right.value = conversation.value || !right.value
+  conversation.value = false
+}
 function closeSpaceDialog() {
   creating.value = false
   reconnect.value = undefined
@@ -32,7 +42,8 @@ run(api.workspace({}))
       <small>{{ project?.name || 'CodeMoru' }}　/　{{ group?.name || '그룹 없음' }}　/</small>
       <strong>{{ space?.topic || '시작하기' }}</strong>
       <button v-if="project" title="새로고침" @click="run(api.workspace({}))"><RefreshCw /></button>
-      <button v-if="project" title="작업 환경" @click="right = !right"><PanelRight /></button>
+      <button v-if="space && state.mode === 'demo'" :class="{ active: conversation && right }" @click="toggleChat">AI 세션</button>
+      <button v-if="project" title="작업 환경" @click="toggleDetails"><PanelRight /></button>
     </header>
     <div v-for="input in state.pending" :key="JSON.stringify(input)" class="row pending">
       {{ input.topic }} · 중단된 스페이스 생성
@@ -55,7 +66,10 @@ run(api.workspace({}))
           <button v-else class="primary" @click="run(api.registerProject({}))">저장소 선택</button>
         </article>
       </div>
-      <section v-if="project && right" class="details">
+      <div class="chat-pane" v-if="space && right && conversation && state.mode === 'demo'">
+        <ChatPanel :key="space.id" @overview="conversation = false" />
+      </div>
+      <section v-else-if="project && right" class="details">
         <h2 class="row"><GitBranch color="#6155de" />작업 환경</h2>
         <p v-if="state.offline" class="error">저장소를 찾을 수 없습니다. 폴더를 다시 등록하세요.</p>
         <p v-if="space?.connection === 'changed'" class="error">
@@ -90,11 +104,7 @@ run(api.workspace({}))
         <SpaceActions />
       </section>
     </div>
-    <NewSpace
-      v-if="creating || reconnect"
-      :reconnect="reconnect"
-      @close="closeSpaceDialog"
-    />
+    <NewSpace v-if="creating || reconnect" :reconnect="reconnect" @close="closeSpaceDialog" />
   </main>
   <div v-if="error" class="toast" role="alert">{{ error }}<button @click="error = ''">닫기</button></div>
   <div v-if="busy" class="loading"></div>
