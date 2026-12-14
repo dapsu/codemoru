@@ -1,3 +1,4 @@
+import worktrees from './worktrees.sql?raw'
 import projects from './001-projects.sql?raw'
 import demo from './demo.sql?raw'
 import { DatabaseSync } from 'node:sqlite'
@@ -11,7 +12,8 @@ const migrations = [
     id TEXT PRIMARY KEY, name TEXT NOT NULL, root TEXT, commonDir TEXT UNIQUE, prTarget TEXT
   );
 `,
-  projects
+  projects,
+  worktrees
 ]
 
 export function openStore(mode: Mode, root: string) {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import type { Store } from '../../main/storage/open'
 import { stages, type Id, type Stage, type Workspace, type Refs } from '../../shared/contracts'
-import { git, references, repository } from '../worktrees/git'
+import { git, references, repository, listWorktrees } from '../worktrees/git'
 
 export function label(value: string) {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\x00-\x1F]/.test(value))
@@ -76,6 +76,11 @@ export function catalog(store: Store) {
     const project = projects.find((p) => p.id === projectId)
     let refs: Refs = { local: [], remote: [], prefix: '' }
     let offline = false
+    let worktrees: Workspace['worktrees'] = []
+    const pending = db
+      .prepare('SELECT input FROM pending WHERE projectId=?')
+      .all(projectId)
+      .map((row) => JSON.parse(String(row.input)))
     if (project?.root) {
       try {
         const current = await repository(project.root)
@@ -84,6 +89,7 @@ export function catalog(store: Store) {
         )
           throw new Error()
         refs = await references(project.root)
+        worktrees = (await listWorktrees(store, project.id, project.root)).filter((t) => !t.missing)
       } catch {
         offline = true
       }
@@ -94,6 +100,16 @@ export function catalog(store: Store) {
     const spaces = db
       .prepare('SELECT * FROM spaces WHERE projectId=?')
       .all(projectId) as unknown as Workspace['spaces']
+    for (const space of spaces) {
+      const tree = worktrees.find((t) => t.id === space.worktreeId)
+      space.connection = !space.worktreeId
+        ? 'none'
+        : !tree
+          ? 'missing'
+          : tree.branch !== space.branch
+            ? 'changed'
+            : 'connected'
+    }
     const tasks = db
       .prepare('SELECT id,title,stage,done FROM tasks WHERE spaceId=?')
       .all(spaceId)
@@ -107,7 +123,9 @@ export function catalog(store: Store) {
       spaceId,
       tasks,
       refs,
-      offline
+      offline,
+      worktrees,
+      pending
     }
   }
 

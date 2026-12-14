@@ -14,7 +14,7 @@ import {
 } from '@lucide/vue'
 import { state, project, run, api, busy } from '../../renderer/workspace'
 import Modal from '../../renderer/Modal.vue'
-defineEmits<{ hide: [] }>()
+defineEmits<{ newSpace: []; hide: [] }>()
 const folded = ref<Record<string, boolean>>({})
 const creating = ref(false)
 const query = ref('')
@@ -80,6 +80,7 @@ async function saveGroup() {
         <FolderPlus /><span v-if="!project">저장소 등록</span>
       </button>
     </div>
+    <button v-if="project" class="primary" @click="$emit('newSpace')"><Plus />새 스페이스</button>
     <label class="row search"
       ><Search /><input
         ref="search"

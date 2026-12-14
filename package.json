@@ -6,6 +6,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "test": "vitest run",
+    "test:workspace": "pnpm run build && node tests/workspace.smoke.mjs",
     "typecheck": "vue-tsc --noEmit",
     "build": "electron-vite build",
     "start": "electron ."

@@ -4,8 +4,20 @@ import { pathToFileURL } from 'node:url'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { type Command, type Result } from '../shared/contracts'
 import { openStore } from './storage/open'
+import { provision } from '../features/worktrees/provision'
 import { catalog } from '../features/projects/catalog'
 import { trustedRequest } from './ipc'
+
+const recovery: Record<string, string> = {
+  environment: '환경 파일이 포함된 브랜치입니다. 기존 워크트리를 연결하거나 연결 없이 시작하세요.',
+  occupied: '사용 중인 브랜치입니다. 기존 워크트리를 연결하세요.',
+  unavailable: '저장소나 워크트리 경로를 확인하고 다시 연결하세요.',
+  changed: '연결 정보가 변경되었습니다. 새로고침 후 다시 확인하세요.',
+  pending: '중단된 생성 요청을 먼저 다시 시도하세요.',
+  exists: '이미 있는 브랜치입니다. 기존 브랜치에서 생성을 선택하세요.',
+  branch: '유효한 브랜치 이름을 입력하세요.',
+  base: '기준 브랜치를 다시 선택하세요.'
+}
 
 async function start() {
   const root = app.getPath('userData')
@@ -55,6 +67,12 @@ async function start() {
           if (!choice.canceled) await api.registerProject(choice.filePaths[0])
           break
         }
+        case 'createSpace':
+          await provision(store).createSpace(command.input)
+          break
+        case 'attach':
+          await provision(store).attach(command.spaceId, command.path)
+          break
         case 'select':
           api.select(command.projectId, command.spaceId)
           break
@@ -70,6 +88,8 @@ async function start() {
       }
       return { ok: true, data: await api.workspace() }
     } catch (error) {
+      const code = error instanceof Error ? error.message : ''
+      if (Object.hasOwn(recovery, code)) return { ok: false, code, recovery: recovery[code] }
       return { ok: false, code: 'failed', recovery: '입력과 저장 경로를 확인하고 다시 시도하세요.' }
     } finally {
       busy = false

@@ -27,6 +27,7 @@ export interface Space {
   stage: Stage | null
   worktreeId: Id | null
   archived: number
+  connection: 'none' | 'connected' | 'missing' | 'changed'
 }
 export interface Task {
   id: Id
@@ -49,8 +50,12 @@ export interface Workspace {
   tasks: Task[]
   refs: Refs
   offline: boolean
+  worktrees: Worktree[]
+  pending: SpaceInput[]
 }
 export interface Inputs {
+  createSpace: { input: SpaceInput }
+  attach: { spaceId: Id; path: string }
   workspace: {}
   switchMode: { mode: Mode }
   registerProject: {}
@@ -60,6 +65,8 @@ export interface Inputs {
   toggleTask: { id: Id }
 }
 export const operations = [
+  'createSpace',
+  'attach',
   'workspace',
   'switchMode',
   'registerProject',
@@ -71,3 +78,18 @@ export const operations = [
 export type Command = { [K in keyof Inputs]: { kind: K } & Inputs[K] }[keyof Inputs]
 export type Result = { ok: true; data: Workspace } | { ok: false; code: string; recovery: string }
 export type Bridge = { [K in keyof Inputs]: (input: Inputs[K]) => Promise<Result> }
+
+export type SpaceInput = { projectId: Id; topic: string; groupId?: Id } & (
+  | { mode: 'new'; base: string; branch: string }
+  | { mode: 'existing'; branch: string }
+  | { mode: 'attach'; path: string }
+  | { mode: 'none' }
+)
+export interface Worktree {
+  path: string
+  branch: string | null
+  missing: boolean
+  primary: boolean
+  managed: boolean
+  id?: Id
+}
