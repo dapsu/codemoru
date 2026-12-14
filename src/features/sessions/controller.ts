@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Store } from '../../main/storage/open'
 import type { ChatRequest, Id, Provider, Route, EventKind, EventPayload } from '../../shared/contracts'
 import type { ProviderAdapter } from '../providers/adapter'
+import { CodexLoginRequired } from '../providers/codex'
 import { sessions, active } from './events'
 import { fake } from './fake'
 
@@ -94,9 +95,12 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
           if (['input', 'failed', 'completed', 'cancelled'].includes(event.kind)) return
         }
         job.emit('failed', { text: '연결이 종료되었습니다.' })
-      } catch {
+      } catch (error) {
         job.emit('failed', {
-          text: '응답을 받지 못했습니다. 연결과 사용 한도를 확인하세요.'
+          text:
+            error instanceof CodexLoginRequired
+              ? error.message
+              : '응답을 받지 못했습니다. 연결과 사용 한도를 확인하세요.'
         })
       } finally {
         if (jobs.get(id) === job) jobs.delete(id)
@@ -127,11 +131,14 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
         try {
           const info = await candidate.capabilities()
           costs.report(action.provider, true, info)
-        } catch {
+        } catch (error) {
           costs.report(action.provider, false, {
             models: [],
             skills: [],
-            note: '인증 또는 지원 기능을 확인하지 못했습니다. 설치와 로그인 상태를 확인하세요.'
+            note:
+              error instanceof CodexLoginRequired
+                ? error.message
+                : '인증 또는 지원 기능을 확인하지 못했습니다. 설치와 로그인 상태를 확인하세요.'
           })
         } finally {
           checks.delete(candidate)

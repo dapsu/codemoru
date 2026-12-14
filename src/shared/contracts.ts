@@ -162,6 +162,7 @@ export interface Conversation {
   selected: Id | null
 }
 export type ChatAction =
+  | { kind: 'loginCodex' }
   | { kind: 'billing'; provider: Provider; change: BillingAction }
   | { kind: 'probe'; provider: Provider; route: Route }
   | { kind: 'list' }

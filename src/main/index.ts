@@ -1,5 +1,7 @@
+import { createCodexAdapter, loginCodex } from '../features/providers/codex'
+import { codexTransport } from '../features/providers/codexTransport'
 import { controller } from '../features/sessions/controller'
-import { app, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
@@ -54,13 +56,30 @@ async function start() {
     if (!win.isDestroyed() && win.webContents.getURL() === page) win.webContents.send('codemoru:changed')
   }
   function openChats() {
-    return controller(store, notify)
+    return controller(store, notify, (provider, route, key) => {
+      if (provider === 'codex') return createCodexAdapter(codexTransport(store.directory, route), route, key)
+      throw new Error('blocked')
+    })
   }
   let chats = openChats()
   let switching = false
+  let login: ReturnType<typeof codexTransport> | undefined
   ipcMain.handle('codemoru:chat', async (event, input: ChatRequest): Promise<ChatResult> => {
     try {
       if (!trustedFrame(event, win.webContents, page) || switching) throw new Error('deny')
+      if (input.kind === 'loginCodex') {
+        if (login || store.mode !== 'live' || input.mode !== 'live') throw new Error('blocked')
+        login = codexTransport(store.directory, 'subscription')
+        try {
+          await loginCodex(login, (url) => shell.openExternal(url))
+        } finally {
+          login = undefined
+        }
+        return {
+          ok: true,
+          data: await chats.request({ ...input, kind: 'probe', provider: 'codex', route: 'subscription' })
+        }
+      }
       return { ok: true, data: await chats.request(input) }
     } catch {
       return { ok: false, recovery: '요청을 처리할 수 없습니다. 연결과 세션 상태를 확인하세요.' }
@@ -76,7 +95,7 @@ async function start() {
     try {
       if (command.kind === 'switchMode') {
         if (command.mode !== 'live' && command.mode !== 'demo') throw new Error()
-        if (chats.busy()) throw new Error('busy')
+        if (chats.busy() || login) throw new Error('busy')
         switching = true
         const next = openStore(command.mode, root)
         await leases(next).recoverLocal()
@@ -168,6 +187,7 @@ async function start() {
     if (busy) event.preventDefault()
   })
   app.on('will-quit', () => {
+    login?.close()
     chats.close()
     store.close()
   })

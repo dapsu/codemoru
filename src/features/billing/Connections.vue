@@ -12,6 +12,14 @@ const save = ref(false)
 const consent = ref(false)
 const pending = ref(false)
 const message = ref('')
+async function check(login = false) {
+  pending.value = true
+  const ok = await act(
+    login ? { kind: 'loginCodex' } : { kind: 'probe', provider: choice.value, route: 'subscription' }
+  )
+  message.value = ok ? '' : '연결하지 못했습니다. 실행 파일과 로그인 상태를 확인하세요.'
+  pending.value = false
+}
 function clear() {
   secret.value = ''
   save.value = false
@@ -36,6 +44,24 @@ async function update(change: BillingAction) {
       <option value="claude">Claude</option>
     </select>
     <h3>구독 연결</h3>
+    <p v-if="choice === 'codex'">
+      CodeMoru 전용 Codex 프로필을 사용합니다. 처음에는 브라우저에서 ChatGPT로 로그인하세요.
+    </p>
+    <p v-else>
+      공식 Claude Code에서 직접 로그인한 후 확인하세요. API 키로 로그인한 CLI는 구독으로 사용하지 않습니다.
+    </p>
+    <button class="outline" v-if="choice === 'codex'" :disabled="pending" @click="check(true)">
+      ChatGPT로 로그인
+    </button>
+    <button class="outline" :disabled="pending" @click="check()">
+      {{ pending ? '확인 중…' : '구독 연결 확인' }}
+    </button>
+    <p>{{ info?.note }}</p>
+    <details v-if="info?.models.length">
+      <summary>모델 {{ info.models.length }}개 · 스킬 {{ info.skills.length }}개</summary>
+      {{ info.models.map((m) => m.displayName).join(', ') }}
+      <p>{{ info.skills.join(', ') }}</p>
+    </details>
     <p>구독 인증이 실패하거나 한도에 도달하면 중단합니다. API로 자동 전환하지 않습니다.</p>
     <h3>별도 과금 API · {{ info?.enabled ? '켜짐' : '꺼짐' }}</h3>
     <p>
