@@ -49,7 +49,7 @@ export function provision(store: Store) {
     const tree = await inspect(projectId, path)
     store.transaction(() => {
       const id = register(projectId, tree, false)
-      db.prepare('UPDATE spaces SET worktreeId=?,branch=? WHERE id=?').run(
+      db.prepare('UPDATE spaces SET worktreeId=?,branch=?,removedHead=NULL WHERE id=?').run(
         id,
         tree.branch,
         spaceId

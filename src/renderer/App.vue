@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { PanelLeft, PanelRight, GitBranch, FolderPlus, RefreshCw } from '@lucide/vue'
 import NewSpace from '../features/worktrees/NewSpace.vue'
+import SpaceActions from '../features/access/SpaceActions.vue'
 import Sidebar from '../features/projects/Sidebar.vue'
 import Overview from '../features/projects/Overview.vue'
 import { api, busy, error, group, project, run, space, state } from './workspace'
@@ -86,6 +87,7 @@ run(api.workspace({}))
         </button>
         <small v-if="state.mode === 'demo'">예시 데이터입니다. 실제 Git 작업은 실행되지 않습니다.</small>
         <small v-else>로컬에 저장된 브랜치 정보입니다. 원격 최신 상태는 확인하지 않았습니다.</small>
+        <SpaceActions />
       </section>
     </div>
     <NewSpace

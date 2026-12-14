@@ -37,7 +37,7 @@ async function save() {
   <article v-if="space">
     <section class="hero">
       <span class="tag" :class="space.stage ?? ''"
-        >●　{{ space.stage ? stages[space.stage] + ' 중' : '대기' }}</span
+        >●　{{ space.archived ? '보관됨' : space.stage ? stages[space.stage] + ' 중' : '대기' }}</span
       >
       <h1>{{ space.topic }}</h1>
       <small class="row"><GitBranch :size="15" />{{ space.branch || '워크트리 없음' }}</small>
@@ -56,6 +56,7 @@ async function save() {
       <small>{{ complete }} / {{ tasks.length }}</small>
       <progress :value="complete" :max="tasks.length || 1" />
       <button
+        v-if="!space.archived"
         title="작업 추가"
         @click="openTaskDialog"
       >
@@ -67,6 +68,7 @@ async function save() {
         v-for="t in tasks"
         :key="t.id"
         class="task"
+        :disabled="!!space.archived"
         :aria-pressed="t.done"
         @click="run(api.toggleTask({ id: t.id }))"
       >

@@ -10,7 +10,8 @@ import {
   CircleDashed,
   CircleDot,
   ArrowLeftRight,
-  PanelLeft
+  PanelLeft,
+  Archive
 } from '@lucide/vue'
 import { state, project, run, api, busy } from '../../renderer/workspace'
 import Modal from '../../renderer/Modal.vue'
@@ -119,6 +120,20 @@ async function saveGroup() {
         </template>
       </section>
       <small v-if="query && !sections.some((g) => g.items.length)">검색 결과가 없습니다.</small>
+      <section v-if="state.spaces.some((s) => s.archived)">
+        <button class="folder" @click="folded.archive = !folded.archive"><Archive />보관함</button>
+        <template v-if="!folded.archive">
+          <button
+            v-for="s in state.spaces.filter((s) => s.archived && s.topic.includes(query))"
+            :key="s.id"
+            class="entry"
+            :class="{ active: s.id === state.spaceId }"
+            @click="run(api.select({ projectId: project!.id, spaceId: s.id }))"
+          >
+            <span>{{ s.topic }}</span>
+          </button>
+        </template>
+      </section>
     </nav>
     <footer>
       <small>{{ state.mode === 'demo' ? '데모 · 예시 데이터' : '실사용 · 로컬 데이터' }}</small>

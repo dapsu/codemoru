@@ -4,12 +4,19 @@ import { pathToFileURL } from 'node:url'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { type Command, type Result } from '../shared/contracts'
 import { openStore } from './storage/open'
+import { leases } from '../features/access/lease'
+import { actions } from '../features/access/policy'
 import { provision } from '../features/worktrees/provision'
 import { catalog } from '../features/projects/catalog'
 import { trustedRequest } from './ipc'
 
 const recovery: Record<string, string> = {
   environment: '환경 파일이 포함된 브랜치입니다. 기존 워크트리를 연결하거나 연결 없이 시작하세요.',
+  deny: '이 작업은 허용되지 않습니다. 연결 상태와 대상 경로를 확인하세요.',
+  shared: '다른 스페이스에서도 사용 중입니다. 먼저 해당 연결을 해제하세요.',
+  busy: '쓰기 작업이 진행 중이거나 종료가 확인되지 않았습니다.',
+  dirty: '변경 사항, 미추적·무시 파일 또는 환경 파일이 있어 제거할 수 없습니다.',
+  unmerged: '병합 여부와 브랜치 사용 상태를 확인하세요. 강제로 삭제하지 않습니다.',
   occupied: '사용 중인 브랜치입니다. 기존 워크트리를 연결하세요.',
   unavailable: '저장소나 워크트리 경로를 확인하고 다시 연결하세요.',
   changed: '연결 정보가 변경되었습니다. 새로고침 후 다시 확인하세요.',
@@ -24,6 +31,7 @@ async function start() {
   const profile = join(root, 'profile')
   const live = existsSync(profile) && readFileSync(profile, 'utf8') === 'live'
   let store = openStore(live ? 'live' : 'demo', root)
+  await leases(store).recoverLocal()
   const page = pathToFileURL(join(__dirname, '../renderer/index.html')).href
   const win = new BrowserWindow({
     width: 1320,
@@ -52,6 +60,7 @@ async function start() {
       if (command.kind === 'switchMode') {
         if (command.mode !== 'live' && command.mode !== 'demo') throw new Error()
         const next = openStore(command.mode, root)
+        await leases(next).recoverLocal()
         writeFileSync(profile, command.mode)
         store.close()
         store = next
@@ -65,6 +74,43 @@ async function start() {
             title: 'Git 저장소 선택'
           })
           if (!choice.canceled) await api.registerProject(choice.filePaths[0])
+          break
+        }
+        case 'archive':
+          await actions(store).archive(command.spaceId, command.archived)
+          break
+        case 'detach':
+          await actions(store).detach(command.spaceId)
+          break
+        case 'removeWorktree':
+        case 'deleteBranch': {
+          const view = await api.workspace()
+          const space = view.spaces.find((s) => s.id === view.spaceId)
+          if (!space || space.id !== command.spaceId || store.mode !== 'live') throw new Error('deny')
+          const removing = command.kind === 'removeWorktree'
+          const target = removing
+            ? view.worktrees.find((t) => t.id === command.worktreeId && t.managed)?.path
+            : space.branch
+          if (!target || (removing ? space.worktreeId !== command.worktreeId : target !== command.branch))
+            throw new Error('changed')
+          const operation = removing ? '워크트리 제거' : '브랜치 삭제'
+          const confirmation = await dialog.showMessageBox(win, {
+            type: 'warning',
+            message: operation + '를 진행할까요?',
+            detail:
+              target +
+              '\n' +
+              (removing
+                ? '이 폴더의 파일을 제거합니다. 브랜치는 남습니다.'
+                : '로컬 브랜치만 삭제합니다. 원격에는 영향을 주지 않습니다.'),
+            buttons: ['취소', operation],
+            defaultId: 0,
+            cancelId: 0
+          })
+          if (confirmation.response === 1) {
+            if (removing) await actions(store).remove(space.id, command.worktreeId)
+            else await actions(store).deleteBranch(space.id, command.branch)
+          }
           break
         }
         case 'createSpace':

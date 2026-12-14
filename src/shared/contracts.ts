@@ -27,6 +27,7 @@ export interface Space {
   stage: Stage | null
   worktreeId: Id | null
   archived: number
+  removedHead: string | null
   connection: 'none' | 'connected' | 'missing' | 'changed'
 }
 export interface Task {
@@ -54,6 +55,10 @@ export interface Workspace {
   pending: SpaceInput[]
 }
 export interface Inputs {
+  archive: { spaceId: Id; archived: boolean }
+  detach: { spaceId: Id }
+  removeWorktree: { spaceId: Id; worktreeId: Id }
+  deleteBranch: { spaceId: Id; branch: string }
   createSpace: { input: SpaceInput }
   attach: { spaceId: Id; path: string }
   workspace: {}
@@ -65,6 +70,10 @@ export interface Inputs {
   toggleTask: { id: Id }
 }
 export const operations = [
+  'archive',
+  'detach',
+  'removeWorktree',
+  'deleteBranch',
   'createSpace',
   'attach',
   'workspace',

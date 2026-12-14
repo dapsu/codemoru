@@ -1,3 +1,4 @@
+import access from './access.sql?raw'
 import worktrees from './worktrees.sql?raw'
 import projects from './001-projects.sql?raw'
 import demo from './demo.sql?raw'
@@ -13,7 +14,8 @@ const migrations = [
   );
 `,
   projects,
-  worktrees
+  worktrees,
+  access
 ]
 
 export function openStore(mode: Mode, root: string) {

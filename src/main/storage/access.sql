@@ -1,0 +1,4 @@
+CREATE TABLE leases (
+  worktreeId TEXT PRIMARY KEY REFERENCES worktrees, runId TEXT NOT NULL, token TEXT NOT NULL UNIQUE
+);
+ALTER TABLE spaces ADD COLUMN removedHead TEXT;
