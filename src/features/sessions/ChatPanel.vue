@@ -27,6 +27,9 @@ const blocked = computed(() => paid.value && !info.value?.enabled)
 const models = computed(() => {
   let options: ModelOption[] = info.value?.models ?? []
   if (demo.value) options = [{ value: 'Loopbox', displayName: 'Loopbox' }]
+  else if (paid.value && current.value?.provider === 'claude') {
+    options = ['sonnet', 'opus', 'haiku'].map((value) => ({ value, displayName: value + ' (API 별칭)' }))
+  }
   if (!model.value || options.some((m) => m.value === model.value)) return options
   return [...options, { value: model.value, displayName: model.value + ' (저장됨)' }]
 })

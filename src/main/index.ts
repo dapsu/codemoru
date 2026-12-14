@@ -1,3 +1,5 @@
+import { createClaudeAdapter } from '../features/providers/claude'
+import { claudeTransport } from '../features/providers/claudeTransport'
 import { createCodexAdapter, loginCodex } from '../features/providers/codex'
 import { codexTransport } from '../features/providers/codexTransport'
 import { controller } from '../features/sessions/controller'
@@ -58,6 +60,7 @@ async function start() {
   function openChats() {
     return controller(store, notify, (provider, route, key) => {
       if (provider === 'codex') return createCodexAdapter(codexTransport(store.directory, route), route, key)
+      if (provider === 'claude') return createClaudeAdapter(claudeTransport(store.directory), route, key)
       throw new Error('blocked')
     })
   }
