@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, shallowRef } from 'vue'
-import { Plus, Trash2 } from '@lucide/vue'
+import { ArrowRightLeft, Plus, Trash2 } from '@lucide/vue'
 import { act, chat, current, chatError, labels } from './chat'
 import type { Provider, Session } from '../../shared/contracts'
 import { space } from '../../renderer/workspace'
 import Modal from '../../renderer/Modal.vue'
+import HandoffDialog from './HandoffDialog.vue'
 defineProps<{ busy: boolean }>()
 const deleting = shallowRef<Session>()
 const children = computed(
@@ -18,6 +19,7 @@ const title = ref('')
 const roles = { lead: '대표', child: '개별', free: '자유' }
 const leads = computed(() => chat.value?.sessions.filter((s) => s.role === 'lead') ?? [])
 const pending = ref(false)
+const source = shallowRef<Session>()
 function confirmDelete() {
   chatError.value = ''
   deleting.value = current.value
@@ -56,6 +58,10 @@ async function create() {
     creating.value = false
   pending.value = false
 }
+function openTransfer() {
+  chatError.value = ''
+  source.value = current.value
+}
 </script>
 <template>
   <div class="row">
@@ -77,6 +83,14 @@ async function create() {
       >{{ current.provider === 'codex' ? 'Codex' : 'Claude' }} · {{ roles[current.role]
       }}{{ current.parentId ? ' / ' + leads.find((s) => s.id === current?.parentId)?.title : '' }}</span
     >
+    <button
+      title="다른 제공사로 이어가기"
+      class="transfer"
+      :disabled="!!space?.archived"
+      @click="openTransfer"
+    >
+      <ArrowRightLeft />제공사 변경
+    </button>
     <button
       class="remove"
       aria-label="세션 삭제"
@@ -130,6 +144,7 @@ async function create() {
       <p class="error" v-if="chatError">{{ chatError }}</p>
     </form>
   </Modal>
+  <HandoffDialog v-if="source" :source="source" @close="source = undefined" />
 </template>
 <style scoped>
 select {
@@ -153,6 +168,9 @@ select {
   color: var(--purple);
   font-size: 12px;
   padding: 4px;
+}
+.context .transfer {
+  margin-left: auto;
 }
 .context .remove {
   color: var(--muted);

@@ -1,3 +1,4 @@
+import { handoff, handoffTargets } from './handoff'
 import { billing } from '../billing/connection'
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../../main/storage/open'
@@ -160,6 +161,30 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
       case 'create':
         repo.create(spaceId, action.provider, costs.redact(action.title), action.role, action.parentId)
         break
+      case 'handoff': {
+        const source = repo.restore(spaceId).find((s) => s.id === action.id)
+        if (
+          !source ||
+          !handoffTargets(source.provider, store.mode, connections()).some(
+            (t) => t.provider === action.provider && t.route === action.route
+          )
+        )
+          throw new Error('provider')
+        const text = handoff(source.events, action.refs, action.notes)
+        if (costs.redact(text) !== text) throw new Error('input')
+        store.transaction(() => {
+          const target = repo.create(
+            spaceId,
+            action.provider,
+            (action.provider === 'codex' ? 'Codex' : 'Claude') + ' · ' + source.title.slice(0, 80),
+            source.role,
+            source.parentId,
+            action.route === 'demo' ? null : action.route
+          )
+          repo.draft(target.id, text, '')
+        })
+        break
+      }
       case 'select':
         repo.select(spaceId, action.id)
         break

@@ -161,12 +161,18 @@ export interface Conversation {
   waiting: Record<Id, number>
   selected: Id | null
 }
+export interface HandoffNotes {
+  summary: string
+  decision: string
+  version: string
+}
 export type ChatAction =
   | { kind: 'loginCodex' }
   | { kind: 'billing'; provider: Provider; change: BillingAction }
   | { kind: 'probe'; provider: Provider; route: Route }
   | { kind: 'list' }
   | { kind: 'create'; provider: Provider; title: string; role?: Session['role']; parentId?: Id | null }
+  | { kind: 'handoff'; id: Id; provider: Provider; route: Route; refs: Id[]; notes: HandoffNotes }
   | { kind: 'select'; id: Id }
   | { kind: 'deleteSession'; id: Id; turnId: Id | null }
   | { kind: 'draft'; id: Id; text: string; model: string }
