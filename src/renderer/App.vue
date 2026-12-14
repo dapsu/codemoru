@@ -42,7 +42,7 @@ run(api.workspace({}))
       <small>{{ project?.name || 'CodeMoru' }}　/　{{ group?.name || '그룹 없음' }}　/</small>
       <strong>{{ space?.topic || '시작하기' }}</strong>
       <button v-if="project" title="새로고침" @click="run(api.workspace({}))"><RefreshCw /></button>
-      <button v-if="space && state.mode === 'demo'" :class="{ active: conversation && right }" @click="toggleChat">AI 세션</button>
+      <button v-if="space" :class="{ active: conversation && right }" @click="toggleChat">AI 세션</button>
       <button v-if="project" title="작업 환경" @click="toggleDetails"><PanelRight /></button>
     </header>
     <div v-for="input in state.pending" :key="JSON.stringify(input)" class="row pending">
@@ -66,7 +66,7 @@ run(api.workspace({}))
           <button v-else class="primary" @click="run(api.registerProject({}))">저장소 선택</button>
         </article>
       </div>
-      <div class="chat-pane" v-if="space && right && conversation && state.mode === 'demo'">
+      <div class="chat-pane" v-if="space && right && conversation">
         <ChatPanel :key="space.id" @overview="conversation = false" />
       </div>
       <section v-else-if="project && right" class="details">

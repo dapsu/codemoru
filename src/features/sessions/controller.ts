@@ -1,3 +1,4 @@
+import { billing } from '../billing/connection'
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../../main/storage/open'
 import type { ChatRequest, Id, Provider, Route, EventKind, EventPayload } from '../../shared/contracts'
@@ -5,24 +6,36 @@ import type { ProviderAdapter } from '../providers/adapter'
 import { sessions, active } from './events'
 import { fake } from './fake'
 
+export type Factory = (provider: Provider, route: Route, key?: string) => ProviderAdapter
 interface Job {
   turn: Id
   adapter: ProviderAdapter
   emit: (kind: EventKind, payload: EventPayload) => boolean
   approval?: EventPayload
 }
-export function controller(store: Store, notify: () => void) {
+export function controller(store: Store, notify: () => void, live?: Factory) {
   const repo = sessions(store)
+  const costs = billing(store)
   const jobs = new Map<Id, Job>()
   let closed = false
   const checks = new Set<ProviderAdapter>()
   const resuming = new Set<Id>()
+  let updating = false
   function connect(provider: Provider, route: Route) {
+    if (
+      updating ||
+      !['codex', 'claude'].includes(provider) ||
+      !['subscription', 'api', 'demo'].includes(route)
+    )
+      throw new Error('blocked')
     if (store.mode === 'demo' && route === 'demo') return fake(provider)
+    if (store.mode === 'live' && route !== 'demo' && live)
+      return live(provider, route, costs.key(provider, route))
     throw new Error('blocked')
   }
   function send(action: Extract<ChatRequest, { kind: 'send' }>) {
     const { id, route, text, model } = action
+    if (costs.redact(text) !== text || costs.redact(model) !== model) throw new Error('secret')
     const session = repo.get(id)
     if (jobs.has(id) || active(session.status) || session.status === 'interrupted') throw new Error('busy')
     if (session.route && session.route !== route) throw new Error('route')
@@ -40,6 +53,7 @@ export function controller(store: Store, notify: () => void) {
       adapter,
       emit(kind, payload) {
         if (closed || jobs.get(id) !== job) return false
+        if (payload.text) payload = { ...payload, text: costs.redact(payload.text) }
         const ok = repo.record({
           sessionId: id,
           turnId: turn,
@@ -55,6 +69,7 @@ export function controller(store: Store, notify: () => void) {
     jobs.set(id, job)
     async function consume() {
       try {
+        const filter = costs.streamFilter()
         for await (const event of adapter.start({
           session,
           turnId: turn,
@@ -64,6 +79,13 @@ export function controller(store: Store, notify: () => void) {
           permissions: 'conversation'
         })) {
           if (closed || jobs.get(id) !== job) break
+          if (event.kind === 'delta') {
+            const safe = filter(event.payload.text ?? '')
+            if (safe && !job.emit('delta', { text: safe })) break
+            continue
+          }
+          const tail = filter()
+          if (tail && !job.emit('delta', { text: tail })) break
           if (event.kind === 'approval') {
             if (job.approval) throw new Error('approval')
             job.approval = event.payload
@@ -83,6 +105,9 @@ export function controller(store: Store, notify: () => void) {
     }
     void consume()
   }
+  function connections() {
+    return { codex: costs.info('codex'), claude: costs.info('claude') }
+  }
   async function request(action: ChatRequest) {
     const { spaceId } = action
     const space = store.db.prepare('SELECT archived FROM spaces WHERE id=?').get(spaceId)
@@ -95,10 +120,38 @@ export function controller(store: Store, notify: () => void) {
       throw new Error('session')
     if (space.archived && !['list', 'select', 'cancel'].includes(action.kind)) throw new Error('archived')
     switch (action.kind) {
+      case 'probe': {
+        if (action.route !== 'subscription') throw new Error('blocked')
+        const candidate = connect(action.provider, action.route)
+        checks.add(candidate)
+        try {
+          const info = await candidate.capabilities()
+          costs.report(action.provider, true, info)
+        } catch {
+          costs.report(action.provider, false, {
+            models: [],
+            skills: [],
+            note: '인증 또는 지원 기능을 확인하지 못했습니다. 설치와 로그인 상태를 확인하세요.'
+          })
+        } finally {
+          checks.delete(candidate)
+          candidate.close()
+        }
+        break
+      }
+      case 'billing':
+        if (jobs.size || checks.size || updating) throw new Error('busy')
+        updating = true
+        try {
+          await costs.update(action.provider, action.change)
+        } finally {
+          updating = false
+        }
+        break
       case 'list':
         break
       case 'create':
-        repo.create(spaceId, action.provider, action.title, action.role, action.parentId)
+        repo.create(spaceId, action.provider, costs.redact(action.title), action.role, action.parentId)
         break
       case 'select':
         repo.select(spaceId, action.id)
@@ -108,7 +161,7 @@ export function controller(store: Store, notify: () => void) {
         repo.deleteSession(spaceId, action.id, action.turnId)
         break
       case 'draft':
-        repo.draft(action.id, action.text, action.model)
+        repo.draft(action.id, costs.redact(action.text), costs.redact(action.model))
         break
       case 'send':
         send(action)
@@ -156,7 +209,10 @@ export function controller(store: Store, notify: () => void) {
       default:
         throw new Error('blocked')
     }
-    return repo.snapshot(spaceId)
+    return {
+      ...repo.snapshot(spaceId),
+      connections: connections()
+    }
   }
   function close() {
     closed = true
@@ -167,7 +223,7 @@ export function controller(store: Store, notify: () => void) {
   return {
     request,
     close,
-    busy: () => jobs.size > 0 || checks.size > 0,
+    busy: () => updating || jobs.size > 0 || checks.size > 0,
     activeIn: (spaceId: Id) => [...jobs.keys()].some((id) => repo.get(id).spaceId === spaceId)
   }
 }

@@ -17,7 +17,8 @@ const migrations = [
   projects,
   worktrees,
   access,
-  sessionSchema
+  sessionSchema,
+  'CREATE TABLE saved_connections(provider TEXT PRIMARY KEY)'
 ]
 
 export function openStore(mode: Mode, root: string) {

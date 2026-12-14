@@ -156,11 +156,14 @@ export interface Session {
   events: SessionEvent[]
 }
 export interface Conversation {
+  connections?: Record<Provider, ConnectionInfo>
   sessions: Session[]
   waiting: Record<Id, number>
   selected: Id | null
 }
 export type ChatAction =
+  | { kind: 'billing'; provider: Provider; change: BillingAction }
+  | { kind: 'probe'; provider: Provider; route: Route }
   | { kind: 'list' }
   | { kind: 'create'; provider: Provider; title: string; role?: Session['role']; parentId?: Id | null }
   | { kind: 'select'; id: Id }
@@ -177,7 +180,22 @@ export interface ChatBridge {
   subscribe(listener: () => void): () => void
 }
 
+export type BillingAction =
+  | { kind: 'enable'; acknowledged: boolean; key: string; save: boolean }
+  | { kind: 'unlock'; acknowledged: boolean }
+  | { kind: 'disable' }
+  | { kind: 'forget' }
 export interface ModelOption {
   value: string
   displayName: string
+}
+export interface ConnectionInfo {
+  checked: boolean
+  subscriptionConnected: boolean
+  enabled: boolean
+  saved: boolean
+  ready: boolean
+  models: ModelOption[]
+  skills: string[]
+  note: string
 }

@@ -1,28 +1,50 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
-import { ArrowUp, Square, MessagesSquare } from '@lucide/vue'
+import { Settings2, ArrowUp, Square, MessagesSquare } from '@lucide/vue'
 import { act, chat, current, chatError, labels } from './chat'
 import { messages } from './handoff'
 import { state, space } from '../../renderer/workspace'
-import type { ModelOption } from '../../shared/contracts'
+import type { ModelOption, Route } from '../../shared/contracts'
+import Modal from '../../renderer/Modal.vue'
+import Connections from '../billing/Connections.vue'
 import SessionList from './SessionList.vue'
 import ApprovalCard from './ApprovalCard.vue'
 
 const emit = defineEmits<{ overview: [] }>()
+const settings = ref(false)
+const confirming = ref(false)
 const sending = ref(false)
+const route = ref<Route>('subscription')
 const draft = ref('')
 const model = ref('')
 const history = ref<HTMLElement>()
 const demo = computed(() => state.value?.mode === 'demo')
 const running = computed(() => ['waitingApproval', 'running'].includes(current.value?.status ?? ''))
 const timeline = computed(() => messages(current.value?.events ?? []))
-const models: ModelOption[] = [{ value: 'Loopbox', displayName: 'Loopbox' }]
+const info = computed(() => current.value && chat.value?.connections?.[current.value.provider])
+const paid = computed(() => !demo.value && route.value === 'api')
+const blocked = computed(() => paid.value && !info.value?.enabled)
+const models = computed(() => {
+  let options: ModelOption[] = info.value?.models ?? []
+  if (demo.value) options = [{ value: 'Loopbox', displayName: 'Loopbox' }]
+  if (!model.value || options.some((m) => m.value === model.value)) return options
+  return [...options, { value: model.value, displayName: model.value + ' (저장됨)' }]
+})
+const modelName = computed(
+  () => models.value.find((m) => m.value === model.value)?.displayName ?? '기본 모델'
+)
 const provider = computed(() => (current.value?.provider === 'codex' ? 'Codex' : 'Claude'))
 watch(
   () => current.value?.id,
   () => {
     draft.value = current.value?.draft ?? ''
     model.value = current.value?.model ?? ''
+    route.value = current.value?.route ?? 'subscription'
+    confirming.value = false
+    const session = current.value
+    if (session && !demo.value && !paid.value && !space.value?.archived && !info.value?.checked) {
+      void act({ kind: 'probe', provider: session.provider, route: 'subscription' })
+    }
   },
   { immediate: true }
 )
@@ -37,9 +59,16 @@ watch(
 function save() {
   if (current.value) void act({ kind: 'draft', id: current.value.id, text: draft.value, model: model.value })
 }
+function submit() {
+  if (paid.value && !current.value?.events.length) {
+    if (!blocked.value && draft.value.trim() && !space.value?.archived) confirming.value = true
+    return
+  }
+  void send()
+}
 async function send() {
   const s = current.value
-  if (!s || sending.value || running.value || !draft.value.trim() || space.value?.archived)
+  if (!s || sending.value || running.value || !draft.value.trim() || blocked.value || space.value?.archived)
     return
   sending.value = true
   const ok = await act({
@@ -47,17 +76,18 @@ async function send() {
     id: s.id,
     text: draft.value,
     model: model.value,
-    route: 'demo'
+    route: demo.value ? 'demo' : route.value
   })
   if (ok && current.value?.id === s.id) {
     draft.value = ''
+    confirming.value = false
   }
   sending.value = false
 }
 function key(event: KeyboardEvent) {
   if (event.key === 'Enter' && !event.isComposing && !event.shiftKey) {
     event.preventDefault()
-    void send()
+    submit()
   }
 }
 </script>
@@ -66,8 +96,10 @@ function key(event: KeyboardEvent) {
     <header>
       <MessagesSquare color="#6155de" />
       <h2>AI 세션</h2>
-      <small>데모</small>
+      <small>{{ demo ? '데모' : '실사용' }}</small
+      ><button v-if="!demo" title="연결 설정" @click="settings = true"><Settings2 /></button>
     </header>
+    <Connections v-if="settings" :provider="current?.provider ?? 'codex'" @close="settings = false" />
     <SessionList :busy="running || sending" />
     <template v-if="current">
       <div ref="history" class="messages">
@@ -115,6 +147,28 @@ function key(event: KeyboardEvent) {
         </button>
       </template>
       <div v-else class="composer">
+        <div v-if="!demo" class="row connection" :class="{ paid }">
+          <select
+            v-if="!current.route && (info?.enabled || paid)"
+            v-model="route"
+            aria-label="연결 경로"
+            :disabled="sending || !!space?.archived"
+          >
+            <option value="subscription">구독 로그인</option>
+            <option value="api" :disabled="!info?.enabled">API · 별도 과금</option>
+          </select>
+          <small v-else>{{ paid ? 'API · 별도 과금' : '구독 로그인' }}</small>
+          <button v-if="blocked" @click="settings = true">API 켜기</button>
+          <small v-else-if="paid">사용량에 따라 과금</small>
+          <button
+            v-else-if="info?.checked && !info.models.length"
+            :title="info.note"
+            @click="settings = true"
+          >
+            모델 목록 확인
+          </button>
+          <small v-else-if="!info?.checked && !space?.archived">모델 불러오는 중…</small>
+        </div>
         <textarea
           v-model="draft"
           aria-label="메시지"
@@ -147,13 +201,25 @@ function key(event: KeyboardEvent) {
             v-else
             class="primary"
             aria-label="보내기"
-            :disabled="sending || !draft.trim() || !!space?.archived"
-            @click="send"
+            :disabled="sending || blocked || !draft.trim() || !!space?.archived"
+            @click="submit"
           >
             <ArrowUp />
           </button>
         </div>
       </div>
+      <Modal v-if="confirming && paid" title="유료 API 사용 확인" @close="confirming = false">
+        <form @submit.prevent="send">
+          <strong>{{ provider }} · {{ modelName }}</strong>
+          <p>
+            이 세션은 이후 메시지도 유료 API로 바로 전송합니다. 구독료와 별개로 사용량에 따라 비용이
+            청구됩니다.
+          </p>
+          <div class="preview">{{ draft }}</div>
+          <p class="error" v-if="chatError">{{ chatError }}</p>
+          <button class="primary" :disabled="sending || blocked">유료 API로 보내기</button>
+        </form>
+      </Modal>
     </template>
     <p v-else class="hint">새 세션을 열어 이 스페이스에서 대화를 시작하세요.</p>
     <p v-if="chatError" class="error" role="alert">{{ chatError }}</p>
@@ -221,8 +287,27 @@ function key(event: KeyboardEvent) {
   padding: 5px;
   font-size: 12px;
 }
+.connection {
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.connection.paid small,
+.connection.paid select {
+  color: #9c5511;
+}
+.connection button {
+  color: var(--purple);
+  padding: 0;
+}
+.connection select {
+  padding: 2px;
+  max-width: 52%;
+}
 .composer small {
   white-space: nowrap;
+}
+form p {
+  margin: 8px 0;
 }
 .failed {
   color: #ae4141;
