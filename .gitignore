@@ -1,0 +1,20 @@
+# Local planning documents
+/.docs/
+
+# Environment files
+.env
+.env.*
+
+# Dependencies and build outputs
+node_modules/
+/out/
+/dist/
+*.tsbuildinfo
+
+# Test results
+/coverage/
+/playwright-report/
+/test-results/
+
+# macOS
+.DS_Store
