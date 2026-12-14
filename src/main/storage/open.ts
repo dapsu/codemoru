@@ -1,0 +1,60 @@
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Mode, Project } from '../../shared/contracts'
+
+const migrations = [
+  `
+  CREATE TABLE projects (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, root TEXT, commonDir TEXT UNIQUE, prTarget TEXT
+  );
+`
+]
+
+export function openStore(mode: Mode, root: string) {
+  const directory = join(root, mode)
+  mkdirSync(join(directory, 'attachments'), { recursive: true, mode: 0o700 })
+  const path = join(directory, 'workspace.sqlite')
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000')
+  function transaction<T>(work: () => T): T {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const value = work()
+      db.exec('COMMIT')
+      return value
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  try {
+    transaction(() => {
+      const version = Number(db.prepare('PRAGMA user_version').get()!.user_version)
+      if (version > migrations.length) throw new Error('Unsupported schema')
+      for (let i = version; i < migrations.length; i++) {
+        db.exec(migrations[i])
+        if (mode === 'demo' && i === 0) {
+          db.exec("INSERT INTO projects(id, name, prTarget) VALUES('loopbox', 'Loopbox', 'main')")
+        }
+        db.exec('PRAGMA user_version = ' + (i + 1))
+      }
+    })
+  } catch (error) {
+    db.close()
+    throw error
+  }
+  return {
+    mode,
+    directory,
+    path,
+    db,
+    transaction,
+    async listProjects(): Promise<Project[]> {
+      return db.prepare('SELECT id,name,root,prTarget FROM projects').all() as unknown as Project[]
+    },
+    close: () => db.close()
+  }
+}
+export type Store = ReturnType<typeof openStore>

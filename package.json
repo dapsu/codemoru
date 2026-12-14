@@ -1,0 +1,37 @@
+{
+  "name": "codemoru",
+  "private": true,
+  "version": "0.1.0",
+  "productName": "CodeMoru",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "electron-vite build",
+    "start": "electron ."
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
+  },
+  "dependencies": {
+    "@lucide/vue": "1.91.0",
+    "vue": "3"
+  },
+  "devDependencies": {
+    "@types/node": "22",
+    "@vitejs/plugin-vue": "6",
+    "electron": "45.7.0",
+    "electron-vite": "5",
+    "playwright-core": "1.66.0",
+    "typescript": "5",
+    "vite": "7",
+    "vitest": "4",
+    "vue-tsc": "3"
+  }
+}
