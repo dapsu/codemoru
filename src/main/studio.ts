@@ -1,3 +1,5 @@
+import { basename } from 'node:path'
+import { markdown, readMarkdown } from '../features/artifacts/markdown'
 import { dialog, shell, type BrowserWindow } from 'electron'
 import type { Studio, StudioAction, Id } from '../shared/contracts'
 import { versions } from '../features/artifacts/versions'
@@ -26,6 +28,31 @@ export async function studio(
   switch (action.kind) {
     case 'list':
       break
+    case 'markdown': {
+      const sync = markdown(store, spaceId)
+      const info = action.folder ? sync.configure(action.folder) : sync.info()
+      if (action.name) info.preview = sync.preview(action.name, action.docId)
+      return { ...snapshot(), markdown: info }
+    }
+    case 'sync': {
+      const id = await markdown(store, spaceId).apply(action.preview, action.action, action.merged)
+      saved = docs.latest(id).id
+      break
+    }
+    case 'importFile': {
+      if (store.mode !== 'live') throw new Error('deny')
+      const choice = await dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: [{ name: 'Markdown', extensions: ['md'] }]
+      })
+      if (!choice.canceled) {
+        const path = choice.filePaths[0]
+        saved = docs.latest(
+          docs.createDocument(spaceId, readMarkdown(path), { title: basename(path).slice(0, -3) })
+        ).id
+      }
+      break
+    }
     case 'save': {
       const { previous, input } = action
       if (previous) {

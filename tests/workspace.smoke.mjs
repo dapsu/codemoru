@@ -1,6 +1,6 @@
 import { _electron } from 'playwright-core'
 import electron from 'electron'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, realpathSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -137,6 +137,29 @@ esac
     await page.getByText('스페이스 만들기').click()
     await page.getByRole('heading', { name: '트랙 필터' }).waitFor()
     await page.getByText('feat/music-library', { exact: true }).waitFor()
+    const path = await page
+      .locator('dt')
+      .filter({ hasText: '워크트리 경로' })
+      .evaluate((e) => e.nextElementSibling.textContent)
+    assert.ok(realpathSync(path).startsWith(realpathSync(profile) + '/'))
+    mkdirSync(join(path, '.docs'), { recursive: true })
+    const md = join(path, '.docs', '[library]filter.md')
+    writeFileSync(md, '원본')
+    await page.getByText('Markdown 연결', { exact: true }).click()
+    await page.getByLabel('파일명').fill('[library]filter.md')
+    await page.getByText('변경분 확인').click()
+    await page.getByText('앱으로 가져오기').click()
+    await page.locator('.doc').click()
+    await page.getByLabel('최신 본문').fill('앱 변경')
+    await page.getByText('새 버전 저장').click()
+    writeFileSync(md, '파일 변경')
+    await page.getByText('Markdown 연결', { exact: true }).click()
+    await page.getByLabel('앱 문서').selectOption({ index: 1 })
+    await page.getByText('변경분 확인').click()
+    await page.getByLabel('병합할 최종 본문').fill('병합 결과')
+    await page.getByText('양쪽에 병합 저장').click()
+    await page.locator('.doc').filter({ hasText: 'v3' }).waitFor()
+    assert.equal(readFileSync(md, 'utf8'), '병합 결과')
     await page.getByRole('button', { name: 'AI 세션' }).click()
     await page.getByTitle('연결 설정').click()
     assert.equal(await page.getByText('API 켜기', { exact: true }).isDisabled(), true)
@@ -228,6 +251,7 @@ esac
     await page.getByRole('heading', { name: '트랙 필터' }).waitFor()
     await page.locator('dd').filter({ hasText: 'feat/track' }).waitFor()
     assert.equal(await page.locator('.entry').count(), 2)
+    await page.locator('.doc').filter({ hasText: 'v3' }).waitFor()
     await page.getByText('스페이스 보관', { exact: true }).click()
     await page.getByText('보관 해제', { exact: true }).click()
     await page.getByText('연결 해제', { exact: true }).click()

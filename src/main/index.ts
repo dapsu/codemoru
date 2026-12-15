@@ -18,6 +18,9 @@ import { catalog } from '../features/projects/catalog'
 import { trustedFrame, trustedRequest } from './ipc'
 
 const recovery: Record<string, string> = {
+  length: '메시지는 64,000자, Markdown 파일은 1 MB 이내여야 합니다. 선택한 자료나 본문을 줄이세요.',
+  linked: '이미 연결된 파일입니다. 해당 앱 문서를 선택하세요.',
+  ENOENT: '폴더나 파일이 없습니다. 기존 문서 폴더를 선택하세요.',
   environment: '환경 파일이 포함된 브랜치입니다. 기존 워크트리를 연결하거나 연결 없이 시작하세요.',
   deny: '이 작업은 허용되지 않습니다. 연결 상태와 대상 경로를 확인하세요.',
   shared: '다른 스페이스에서도 사용 중입니다. 먼저 해당 연결을 해제하세요.',

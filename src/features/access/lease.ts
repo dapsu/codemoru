@@ -29,6 +29,8 @@ export function leases(store: Store) {
   // An unknown provider or an interrupted child launch must never unlock on restart.
   function recoverLocal(alive = processExists) {
     return recover(async (runId) => {
+      const markdown = /^markdown:([1-9]\d*)$/.exec(runId)
+      if (markdown) return alive(Number(markdown[1])) ? 'running' : 'ended'
       const local = /^remove:([1-9]\d*):([1-9]\d*)$/.exec(runId)
       if (!local) return 'unknown'
       return alive(Number(local[1])) || alive(Number(local[2])) ? 'running' : 'ended'

@@ -225,11 +225,15 @@ export interface Version extends ArtifactInput {
   files: { id: Id; name: string }[]
 }
 export type StudioAction =
+  | { kind: 'markdown'; folder?: string; name?: string; docId?: Id }
+  | { kind: 'sync'; preview: SyncPreview; action: SyncAction; merged?: string }
+  | { kind: 'importFile' }
   | { kind: 'list' }
   | { kind: 'save'; input: ArtifactInput; previous?: Id }
   | { kind: 'approve' | 'restore' | 'attach'; id: Id }
   | { kind: 'openAttachment'; id: Id }
 export interface Studio {
+  markdown?: MarkdownInfo
   versions: Version[]
   saved?: Id
 }
@@ -237,4 +241,23 @@ export interface StudioBridge {
   request(
     input: StudioAction & { mode: Mode; spaceId: Id }
   ): Promise<{ ok: true; data: Studio } | { ok: false; recovery: string }>
+}
+export type SyncState = 'same' | 'import' | 'export' | 'conflict' | 'missing'
+export interface SyncPreview {
+  docId?: Id
+  name: string
+  folder: string
+  app: string
+  disk: string | null
+  stamp: string
+  state: SyncState
+  linked: boolean
+  copyName: string
+}
+export type SyncAction = 'import' | 'export' | 'copy' | 'merge' | 'link'
+export interface MarkdownInfo {
+  folder: string
+  names: string[]
+  links: Record<Id, string>
+  preview?: SyncPreview
 }
