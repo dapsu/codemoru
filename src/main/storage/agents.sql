@@ -1,0 +1,2 @@
+CREATE TABLE agent_roles(id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL,instructions TEXT NOT NULL,tools TEXT NOT NULL);
+CREATE TABLE agent_presets(name TEXT PRIMARY KEY,choices TEXT NOT NULL);

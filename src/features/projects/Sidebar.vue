@@ -13,11 +13,13 @@ import {
   PanelLeft,
   Archive
 } from '@lucide/vue'
-import { state, project, run, api, busy } from '../../renderer/workspace'
+import AgentPicker from '../agents/AgentPicker.vue'
+import { space, state, project, run, api, busy } from '../../renderer/workspace'
 import { chat } from '../sessions/chat'
 import Modal from '../../renderer/Modal.vue'
 defineEmits<{ newSpace: []; hide: [] }>()
 const folded = ref<Record<string, boolean>>({})
+const picking = ref(false)
 const creating = ref(false)
 const query = ref('')
 const search = ref<HTMLInputElement>()
@@ -138,6 +140,8 @@ async function saveGroup() {
         </template>
       </section>
     </nav>
+    <AgentPicker v-if="picking && space" :key="space.id" @close="picking = false" />
+    <button v-if="space && !space.archived" @click="picking = true"><Layers />에이전트 라이브러리</button>
     <footer>
       <small>{{ state.mode === 'demo' ? '데모 · 예시 데이터' : '실사용 · 로컬 데이터' }}</small>
       <button @click="run(api.switchMode({ mode: state.mode === 'demo' ? 'live' : 'demo' }))">

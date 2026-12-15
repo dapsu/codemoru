@@ -13,12 +13,14 @@ import {
 } from '@lucide/vue'
 import { stages, type Stage } from '../../shared/contracts'
 import { state, space, run, api, busy } from '../../renderer/workspace'
+import AgentPicker from '../agents/AgentPicker.vue'
 import Documents from '../artifacts/Documents.vue'
 import Modal from '../../renderer/Modal.vue'
 const tab = ref<Stage>()
 const icons = { analysis: ScanSearch, design: PanelsTopLeft, implementation: CodeXml, review: ClipboardCheck }
 const tasks = computed(() => state.value!.tasks.filter((t) => !tab.value || t.stage === tab.value))
 const complete = computed(() => tasks.value.filter((t) => t.done).length)
+const picking = ref(false)
 const adding = ref(false)
 const title = ref('')
 const stage = ref<Stage>('analysis')
@@ -55,12 +57,9 @@ async function save() {
     <header>
       <h2>작업 목록</h2>
       <small>{{ complete }} / {{ tasks.length }}</small>
+      <button v-if="!space.archived" class="outline" @click="picking = true">에이전트 구성</button>
       <progress :value="complete" :max="tasks.length || 1" />
-      <button
-        v-if="!space.archived"
-        title="작업 추가"
-        @click="openTaskDialog"
-      >
+      <button v-if="!space.archived" title="작업 추가" @click="openTaskDialog">
         <Plus />
       </button>
     </header>
@@ -79,6 +78,7 @@ async function save() {
       </button>
       <p v-if="!tasks.length" class="empty">등록된 작업이 없습니다.</p>
     </section>
+    <AgentPicker v-if="picking" :initial="tab" @close="picking = false" />
     <Documents />
     <Modal v-if="adding" title="작업 추가" @close="adding = false">
       <form @submit.prevent="save">
@@ -167,6 +167,7 @@ nav .selected {
   font-weight: 600;
 }
 header {
+  flex-wrap: wrap;
   margin: 22px 0 12px;
 }
 progress {

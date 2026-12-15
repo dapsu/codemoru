@@ -1,3 +1,4 @@
+import { library } from '../features/agents/library'
 import { basename } from 'node:path'
 import { markdown, readMarkdown } from '../features/artifacts/markdown'
 import { dialog, shell, type BrowserWindow } from 'electron'
@@ -22,11 +23,18 @@ export async function studio(
     return v
   }
   const snapshot = () => ({
+    library: library(store).list(),
     versions: docs.list(spaceId)
   })
   let saved: Id | undefined
   switch (action.kind) {
     case 'list':
+      break
+    case 'createRole':
+      library(store).create(action.name, action.instructions, action.tools)
+      break
+    case 'savePreset':
+      library(store).save(action.name, action.choices)
       break
     case 'markdown': {
       const sync = markdown(store, spaceId)

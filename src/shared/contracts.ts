@@ -225,6 +225,8 @@ export interface Version extends ArtifactInput {
   files: { id: Id; name: string }[]
 }
 export type StudioAction =
+  | { kind: 'createRole'; name: string; instructions: string; tools: Permission[] }
+  | { kind: 'savePreset'; name: string; choices: AgentChoice[] }
   | { kind: 'markdown'; folder?: string; name?: string; docId?: Id }
   | { kind: 'sync'; preview: SyncPreview; action: SyncAction; merged?: string }
   | { kind: 'importFile' }
@@ -233,6 +235,7 @@ export type StudioAction =
   | { kind: 'approve' | 'restore' | 'attach'; id: Id }
   | { kind: 'openAttachment'; id: Id }
 export interface Studio {
+  library: AgentLibrary
   markdown?: MarkdownInfo
   versions: Version[]
   saved?: Id
@@ -260,4 +263,23 @@ export interface MarkdownInfo {
   names: string[]
   links: Record<Id, string>
   preview?: SyncPreview
+}
+export const permissions = { conversation: '대화만', references: '선택 자료 읽기', write: '워크트리 쓰기' }
+export type Permission = keyof typeof permissions
+export interface AgentRole {
+  id: Id
+  name: string
+  instructions: string
+  tools: Permission[]
+}
+export interface AgentChoice {
+  role: Id
+  provider: Provider
+  model: string
+  skill: string
+  permission: Permission
+}
+export interface AgentLibrary {
+  roles: AgentRole[]
+  presets: { name: string; choices: AgentChoice[] }[]
 }
