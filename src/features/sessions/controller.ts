@@ -1,3 +1,5 @@
+import { scheduler } from '../runs/scheduler'
+import { setTimeout as delay } from 'node:timers/promises'
 import { handoff, handoffTargets } from './handoff'
 import { billing } from '../billing/connection'
 import { randomUUID } from 'node:crypto'
@@ -35,6 +37,56 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
       return live(provider, route, costs.key(provider, route))
     throw new Error('blocked')
   }
+  let runRevision = 0
+  const runs = scheduler(store, {
+    notify() {
+      runRevision++
+      notify()
+    },
+    checkText(text) {
+      if (costs.redact(text) !== text) throw new Error('secret')
+    },
+    validate(step) {
+      if (store.mode === 'demo') return
+      const info = costs.info(step.provider)
+      if (step.route === 'subscription') {
+        if (!info.subscriptionConnected || (step.model && !info.models.some((m) => m.value === step.model)))
+          throw new Error('connection')
+      } else if (step.route !== 'api' || !info.enabled || !info.ready) throw new Error('connection')
+    },
+    async execute({ step, text, session, turnId, signal }) {
+      if (store.mode === 'demo') {
+        await delay(650, undefined, { signal })
+        return 'Loopbox 모의 응답 · ' + step.role + '\n' + text.split('요청\n').at(-1)
+      }
+      const adapter = connect(step.provider, step.route)
+      const abort = () => {
+        void adapter.cancel(turnId).catch(() => {})
+        adapter.close()
+      }
+      signal.addEventListener('abort', abort, { once: true })
+      try {
+        let body = ''
+        for await (const frame of adapter.start({
+          session: { ...session, thread: null },
+          turnId,
+          text,
+          model: step.model,
+          route: step.route,
+          permissions: 'conversation'
+        })) {
+          if (signal.aborted) throw new Error('cancelled')
+          if (frame.kind === 'delta') body += frame.payload.text ?? ''
+          else if (frame.kind === 'completed') return costs.redact(body)
+          else if (frame.kind !== 'remote') throw new Error('blocked')
+        }
+        throw new Error('failed')
+      } finally {
+        signal.removeEventListener('abort', abort)
+        adapter.close()
+      }
+    }
+  })
   function send(action: Extract<ChatRequest, { kind: 'send' }>) {
     const { id, route, text, model } = action
     if (costs.redact(text) !== text || costs.redact(model) !== model) throw new Error('secret')
@@ -124,6 +176,8 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
     )
       throw new Error('session')
     if (space.archived && !['list', 'select', 'cancel'].includes(action.kind)) throw new Error('archived')
+    if ('id' in action && runs.locked(action.id) && !['select', 'handoff'].includes(action.kind))
+      throw new Error('busy')
     switch (action.kind) {
       case 'probe': {
         if (action.route !== 'subscription') throw new Error('blocked')
@@ -148,7 +202,7 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
         break
       }
       case 'billing':
-        if (jobs.size || checks.size || updating) throw new Error('busy')
+        if (jobs.size || checks.size || updating || runs.busy()) throw new Error('busy')
         updating = true
         try {
           await costs.update(action.provider, action.change)
@@ -243,19 +297,24 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
     }
     return {
       ...repo.snapshot(spaceId),
-      connections: connections()
+      connections: connections(),
+      activeSpaces: runs.activeSpaces(),
+      runRevision
     }
   }
   function close() {
     closed = true
+    runs.close()
     for (const job of jobs.values()) job.adapter.close()
     jobs.clear()
     for (const adapter of checks) adapter.close()
   }
   return {
     request,
+    runs,
     close,
-    busy: () => updating || jobs.size > 0 || checks.size > 0,
-    activeIn: (spaceId: Id) => [...jobs.keys()].some((id) => repo.get(id).spaceId === spaceId)
+    busy: () => runs.busy() || updating || jobs.size > 0 || checks.size > 0,
+    activeIn: (spaceId: Id) =>
+      runs.activeIn(spaceId) || [...jobs.keys()].some((id) => repo.get(id).spaceId === spaceId)
   }
 }

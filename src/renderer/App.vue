@@ -14,6 +14,10 @@ const conversation = ref(false)
 const creating = ref(false)
 const reconnect = ref<string>()
 
+function openSession() {
+  conversation.value = true
+  right.value = true
+}
 function toggleChat() {
   conversation.value = !conversation.value || !right.value
   right.value = true
@@ -51,7 +55,7 @@ run(api.workspace({}))
     </div>
     <div class="panes">
       <div class="page">
-        <Overview v-if="space" :key="space.id" />
+        <Overview @session="openSession" v-if="space" :key="space.id" />
         <article v-else class="welcome">
           <FolderPlus :size="40" color="#6155de" />
           <h1>{{ project ? '첫 스페이스를 만들어 보세요' : '로컬 저장소를 등록하세요' }}</h1>

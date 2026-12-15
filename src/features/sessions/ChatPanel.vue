@@ -6,7 +6,7 @@ import { messages } from './handoff'
 import { state, space } from '../../renderer/workspace'
 import type { ModelOption, Route } from '../../shared/contracts'
 import Editor from '../artifacts/Editor.vue'
-import { studio } from '../../renderer/studio'
+import { studio, request } from '../../renderer/studio'
 import Modal from '../../renderer/Modal.vue'
 import Connections from '../billing/Connections.vue'
 import SessionList from './SessionList.vue'
@@ -31,6 +31,13 @@ const model = ref('')
 const history = ref<HTMLElement>()
 const demo = computed(() => state.value?.mode === 'demo')
 const running = computed(() => ['waitingApproval', 'running'].includes(current.value?.status ?? ''))
+const managed = computed(() =>
+  studio.value?.runs.find(
+    (r) =>
+      r.tasks.some((t) => t.status === 'running' || t.status === 'queued') &&
+      (r.leadId === current.value?.id || r.tasks.some((t) => t.sessionId === current.value?.id))
+  )
+)
 const timeline = computed(() => messages(current.value?.events ?? []))
 const info = computed(() => current.value && chat.value?.connections?.[current.value.provider])
 const paid = computed(() => !demo.value && route.value === 'api')
@@ -114,7 +121,7 @@ function key(event: KeyboardEvent) {
       ><button v-if="!demo" title="연결 설정" @click="settings = true"><Settings2 /></button>
     </header>
     <Connections v-if="settings" :provider="current?.provider ?? 'codex'" @close="settings = false" />
-    <SessionList :busy="running || sending" />
+    <SessionList :busy="running || sending || !!managed" />
     <template v-if="current">
       <div ref="history" class="messages">
         <p v-if="!timeline.length" class="hint">
@@ -153,7 +160,11 @@ function key(event: KeyboardEvent) {
           >
         </div>
       </div>
-      <template v-if="current.status === 'interrupted'">
+      <div v-if="managed" class="composer">
+        <small>실행 기록에서 개별 지시를 변경할 수 있습니다.</small
+        ><button @click="request({ kind: 'cancelRun', id: managed.id })">실행 중단</button>
+      </div>
+      <template v-else-if="current.status === 'interrupted'">
         <small
           >이전 요청을 자동으로 다시 보내지 않습니다. 재연결이 안 되면 새 세션을 열어 주세요.
           {{ current.route === 'api' ? '별도 과금 API 세션입니다.' : '' }}</small

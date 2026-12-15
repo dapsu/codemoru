@@ -119,6 +119,7 @@ async function saveGroup() {
             <component :is="s.stage ? CircleDot : CircleDashed" :class="s.stage ?? ''" :size="15" /><span>{{
               s.topic
             }}</span
+            ><small v-if="chat?.activeSpaces?.includes(s.id)" class="tag">진행 중</small
             ><small v-if="chat?.waiting[s.id]" class="tag">대기 {{ chat.waiting[s.id] }}</small>
           </button>
         </template>

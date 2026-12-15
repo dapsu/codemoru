@@ -9,6 +9,7 @@ import {
   type Stage,
   type Permission
 } from '../../shared/contracts'
+import RunSetup from '../runs/RunSetup.vue'
 import Modal from '../../renderer/Modal.vue'
 import { space, state, busy } from '../../renderer/workspace'
 import { studio, request } from '../../renderer/studio'
@@ -16,6 +17,7 @@ import { chat, act } from '../sessions/chat'
 import { recommend, skillOptions } from './recommend'
 const props = defineProps<{ initial?: Stage }>()
 const emit = defineEmits<{ close: [] }>()
+const review = ref(false)
 const stage = ref(props.initial ?? space.value?.stage ?? 'analysis')
 const ui = ref(false),
   refs = ref<string[]>([])
@@ -171,9 +173,30 @@ function models(c: AgentChoice) {
     </div>
     <small>위임 동의는 저장되지 않습니다. 중첩 위임과 자동 커밋은 차단됩니다.</small>
     <p v-if="unusedRefs" class="error">참조를 전달할 역할의 실행 권한을 ‘선택 자료 읽기’로 바꿔 주세요.</p>
+    <button
+      class="primary next"
+      :disabled="
+        unusedRefs || !library || !choices.length || busy || choices.some((c) => c.permission === 'write')
+      "
+      @click="review = true"
+    >
+      실행 방식과 요청 설정
+    </button>
+    <RunSetup
+      v-if="review"
+      :stage="stage"
+      :choices="choices"
+      :refs="refs"
+      @back="review = false"
+      @started="emit('close')"
+    />
   </Modal>
 </template>
 <style scoped>
+.next {
+  width: 100%;
+  margin-top: 16px;
+}
 .choice {
   padding: 12px 14px;
   background: #f7f7fc;

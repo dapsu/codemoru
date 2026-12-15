@@ -19,6 +19,12 @@ import { trustedFrame, trustedRequest } from './ipc'
 
 const recovery: Record<string, string> = {
   length: '메시지는 64,000자, Markdown 파일은 1 MB 이내여야 합니다. 선택한 자료나 본문을 줄이세요.',
+  interrupted: '세션이 중단되었습니다. 연결을 확인하거나 새 실행을 시작하세요.',
+  secret: '인증 정보가 포함된 내용은 저장하거나 보낼 수 없습니다.',
+  cycle: '작업 의존성이 순환하거나 연결한 작업이 없습니다.',
+  conflict: '서로 다른 지침에 같은 항목의 값이 다릅니다. 출처별 지침을 확인하세요.',
+  configuration: '단일 세션의 제공사와 연결 경로를 통일하고 작업별 지시를 확인하세요.',
+  connection: '제공사 연결과 모델을 확인하세요. 구독 실패 시 API로 전환하지 않습니다.',
   linked: '이미 연결된 파일입니다. 해당 앱 문서를 선택하세요.',
   ENOENT: '폴더나 파일이 없습니다. 기존 문서 폴더를 선택하세요.',
   environment: '환경 파일이 포함된 브랜치입니다. 기존 워크트리를 연결하거나 연결 없이 시작하세요.',
@@ -101,7 +107,7 @@ async function start() {
         return { ok: false, recovery: recovery.busy }
       busy = true
       try {
-        return { ok: true, data: await studio(store, win, input.spaceId, input) }
+        return { ok: true, data: await studio(store, win, input.spaceId, input, chats.runs) }
       } catch (e) {
         const code = e instanceof Error ? e.message : ''
         return {

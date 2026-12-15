@@ -13,9 +13,11 @@ import {
 } from '@lucide/vue'
 import { stages, type Stage } from '../../shared/contracts'
 import { state, space, run, api, busy } from '../../renderer/workspace'
+import RunTree from '../runs/RunTree.vue'
 import AgentPicker from '../agents/AgentPicker.vue'
 import Documents from '../artifacts/Documents.vue'
 import Modal from '../../renderer/Modal.vue'
+defineEmits<{ session: [] }>()
 const tab = ref<Stage>()
 const icons = { analysis: ScanSearch, design: PanelsTopLeft, implementation: CodeXml, review: ClipboardCheck }
 const tasks = computed(() => state.value!.tasks.filter((t) => !tab.value || t.stage === tab.value))
@@ -79,6 +81,7 @@ async function save() {
       <p v-if="!tasks.length" class="empty">등록된 작업이 없습니다.</p>
     </section>
     <AgentPicker v-if="picking" :initial="tab" @close="picking = false" />
+    <RunTree @session="$emit('session')" />
     <Documents />
     <Modal v-if="adding" title="작업 추가" @close="adding = false">
       <form @submit.prevent="save">

@@ -156,6 +156,8 @@ export interface Session {
   events: SessionEvent[]
 }
 export interface Conversation {
+  activeSpaces?: Id[]
+  runRevision?: number
   connections?: Record<Provider, ConnectionInfo>
   sessions: Session[]
   waiting: Record<Id, number>
@@ -225,6 +227,10 @@ export interface Version extends ArtifactInput {
   files: { id: Id; name: string }[]
 }
 export type StudioAction =
+  | { kind: 'saveGuidance'; guidance: Guidance[] }
+  | { kind: 'startRun'; plan: RunPlan }
+  | { kind: 'redirect'; id: Id; text: string }
+  | { kind: 'cancelRun'; id: Id }
   | { kind: 'createRole'; name: string; instructions: string; tools: Permission[] }
   | { kind: 'savePreset'; name: string; choices: AgentChoice[] }
   | { kind: 'markdown'; folder?: string; name?: string; docId?: Id }
@@ -235,6 +241,8 @@ export type StudioAction =
   | { kind: 'approve' | 'restore' | 'attach'; id: Id }
   | { kind: 'openAttachment'; id: Id }
 export interface Studio {
+  runs: RunRecord[]
+  guidance: Guidance[]
   library: AgentLibrary
   markdown?: MarkdownInfo
   versions: Version[]
@@ -282,4 +290,46 @@ export interface AgentChoice {
 export interface AgentLibrary {
   roles: AgentRole[]
   presets: { name: string; choices: AgentChoice[] }[]
+}
+export const guidanceScopes = { personal: '개인', project: '프로젝트', group: '그룹', space: '스페이스' }
+export interface Guidance {
+  scope: keyof typeof guidanceScopes
+  text: string
+}
+export interface RunStep extends AgentChoice {
+  id: Id
+  mode: 'single' | 'delegated'
+  depends: Id[]
+  text: string
+  route: Route
+}
+export interface RunPlan {
+  spaceId: Id
+  stage: Stage
+  refs: Id[]
+  decisions: Id[]
+  steps: RunStep[]
+  guidance: Guidance[]
+}
+export interface RunRevision {
+  revision: number
+  text: string
+  result: string
+  status: SessionStatus | 'queued'
+}
+export interface RunTask extends RunRevision {
+  id: Id
+  step: RunStep
+  role: AgentRole
+  procedure: string
+  sessionId: Id
+  history: RunRevision[]
+}
+export interface RunRecord {
+  id: Id
+  plan: RunPlan
+  leadId: Id
+  treeId: Id | null
+  summary: string
+  tasks: RunTask[]
 }

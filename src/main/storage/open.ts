@@ -1,3 +1,4 @@
+import runs from './004-runs.sql?raw'
 import agents from './agents.sql?raw'
 import artifacts from './003-artifacts.sql?raw'
 import sessionSchema from './002-sessions.sql?raw'
@@ -22,7 +23,8 @@ const migrations = [
   sessionSchema,
   'CREATE TABLE saved_connections(provider TEXT PRIMARY KEY)',
   artifacts,
-  agents
+  agents,
+  runs
 ]
 
 export function openStore(mode: Mode, root: string) {

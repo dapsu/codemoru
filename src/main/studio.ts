@@ -1,3 +1,5 @@
+import { guidance } from '../features/runs/context'
+import type { scheduler } from '../features/runs/scheduler'
 import { library } from '../features/agents/library'
 import { basename } from 'node:path'
 import { markdown, readMarkdown } from '../features/artifacts/markdown'
@@ -10,7 +12,8 @@ export async function studio(
   store: Store,
   win: BrowserWindow,
   spaceId: Id,
-  action: StudioAction
+  action: StudioAction,
+  runs: ReturnType<typeof scheduler>
 ): Promise<Studio> {
   const row = store.db
     .prepare('SELECT archived FROM spaces WHERE id=? AND id=(SELECT spaceId FROM selection)')
@@ -24,12 +27,32 @@ export async function studio(
   }
   const snapshot = () => ({
     library: library(store).list(),
-    versions: docs.list(spaceId)
+    versions: docs.list(spaceId),
+    guidance: guidance(store, spaceId).list(),
+    runs: runs.list(spaceId)
   })
   let saved: Id | undefined
   switch (action.kind) {
     case 'list':
       break
+    case 'saveGuidance':
+      guidance(store, spaceId).save(action.guidance)
+      break
+    case 'startRun': {
+      if (action.plan.spaceId !== spaceId) throw new Error('deny')
+      await runs.startRun(action.plan)
+      break
+    }
+    case 'redirect': {
+      if (runs.find(action.id).run.plan.spaceId !== spaceId) throw new Error('deny')
+      runs.redirect(action.id, action.text)
+      break
+    }
+    case 'cancelRun': {
+      if (runs.get(action.id).plan.spaceId !== spaceId) throw new Error('deny')
+      runs.cancel(action.id)
+      break
+    }
     case 'createRole':
       library(store).create(action.name, action.instructions, action.tools)
       break

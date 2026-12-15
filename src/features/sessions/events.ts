@@ -117,7 +117,7 @@ export function sessions(store: Store) {
       throw new Error('input')
     db.prepare('UPDATE sessions SET draft=?,model=? WHERE id=?').run(text, model, id)
   }
-  function begin(id: Id, text: string, route: Route, model = '') {
+  function begin(id: Id, text: string, route: Route, model = '', preserveDraft = false) {
     const turnId = randomUUID()
     store.transaction(() => {
       const session = get(id)
@@ -129,7 +129,7 @@ export function sessions(store: Store) {
         (session.route && session.route !== route)
       )
         throw new Error('session')
-      draft(id, '', model)
+      if (!preserveDraft || !session.draft) draft(id, '', model)
       db.prepare(
         "INSERT INTO session_turns(id,sessionId,model,route,status,started) VALUES(?,?,?,?,'running',?)"
       ).run(turnId, id, model, route, Date.now())
