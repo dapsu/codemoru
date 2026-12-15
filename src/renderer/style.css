@@ -310,3 +310,25 @@ dialog .preview {
   background: #f6f6fb;
   border-radius: 10px;
 }
+dialog.wide {
+  width: min(720px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+dialog textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.6;
+  padding: 10px;
+  margin: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  resize: vertical;
+}
+dialog summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--purple);
+}

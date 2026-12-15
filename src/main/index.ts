@@ -1,3 +1,5 @@
+import { studio } from './studio'
+import type { StudioBridge } from '../shared/contracts'
 import { createClaudeAdapter } from '../features/providers/claude'
 import { claudeTransport } from '../features/providers/claudeTransport'
 import { createCodexAdapter, loginCodex } from '../features/providers/codex'
@@ -89,6 +91,25 @@ async function start() {
     }
   })
   let busy = false
+  ipcMain.handle(
+    'codemoru:studio',
+    async (event, input: Parameters<StudioBridge['request']>[0]): ReturnType<StudioBridge['request']> => {
+      if (!trustedFrame(event, win.webContents, page) || input?.mode !== store.mode || busy)
+        return { ok: false, recovery: recovery.busy }
+      busy = true
+      try {
+        return { ok: true, data: await studio(store, win, input.spaceId, input) }
+      } catch (e) {
+        const code = e instanceof Error ? e.message : ''
+        return {
+          ok: false,
+          recovery: Object.hasOwn(recovery, code) ? recovery[code] : '입력 내용과 경로를 확인하세요.'
+        }
+      } finally {
+        busy = false
+      }
+    }
+  )
   ipcMain.handle('codemoru', async (event, command: Command): Promise<Result> => {
     if (!trustedRequest(event, win.webContents, page, command?.kind)) {
       return { ok: false, code: 'denied', recovery: '앱을 다시 열어 주세요.' }

@@ -5,12 +5,23 @@ import { act, chat, current, chatError, labels } from './chat'
 import { messages } from './handoff'
 import { state, space } from '../../renderer/workspace'
 import type { ModelOption, Route } from '../../shared/contracts'
+import Editor from '../artifacts/Editor.vue'
+import { studio } from '../../renderer/studio'
 import Modal from '../../renderer/Modal.vue'
 import Connections from '../billing/Connections.vue'
 import SessionList from './SessionList.vue'
 import ApprovalCard from './ApprovalCard.vue'
 
 const emit = defineEmits<{ overview: [] }>()
+const response = ref('')
+function reference(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const v = studio.value?.versions.find((v) => v.id === select.value)
+  select.value = ''
+  if (!v) return
+  draft.value += '\n[' + v.topic + ' / ' + v.title + ' v' + v.number + ']\n' + v.body + '\n'
+  save()
+}
 const settings = ref(false)
 const confirming = ref(false)
 const sending = ref(false)
@@ -132,7 +143,13 @@ function key(event: KeyboardEvent) {
           />
           <template v-else
             ><strong v-if="event.kind === 'delta'">{{ provider }}</strong
-            >{{ event.payload.text }}</template
+            >{{ event.payload.text
+            }}<button
+              v-if="event.kind === 'delta' && !space?.archived"
+              @click="response = event.payload.text ?? ''"
+            >
+              산출물로 저장
+            </button></template
           >
         </div>
       </div>
@@ -172,6 +189,23 @@ function key(event: KeyboardEvent) {
           </button>
           <small v-else-if="!info?.checked && !space?.archived">모델 불러오는 중…</small>
         </div>
+        <Editor v-if="response" :response="response" @close="response = ''" />
+        <select
+          v-if="studio?.versions.length"
+          aria-label="산출물 참조"
+          :disabled="!!space?.archived || sending"
+          @change="reference"
+        >
+          <option value="">산출물 본문을 초안에 추가</option>
+          <option
+            v-for="v in studio.versions"
+            :key="v.id"
+            :value="v.id"
+            :disabled="draft.length + v.title.length + v.topic.length + v.body.length + 24 > 64000"
+          >
+            {{ v.topic }} / {{ v.title }} · v{{ v.number }}
+          </option>
+        </select>
         <textarea
           v-model="draft"
           aria-label="메시지"

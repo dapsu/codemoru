@@ -206,3 +206,35 @@ export interface ConnectionInfo {
   skills: string[]
   note: string
 }
+export const artifactKinds = { decision: '사용자 결정', proposal: 'AI 제안', check: '검사 결과' }
+export interface ArtifactInput {
+  title: string
+  kind: keyof typeof artifactKinds
+  basis: string
+  refs: Id[]
+  body: string
+}
+export interface Version extends ArtifactInput {
+  id: Id
+  docId: Id
+  spaceId: Id
+  topic: string
+  number: number
+  approved: boolean
+  stale: boolean
+  files: { id: Id; name: string }[]
+}
+export type StudioAction =
+  | { kind: 'list' }
+  | { kind: 'save'; input: ArtifactInput; previous?: Id }
+  | { kind: 'approve' | 'restore' | 'attach'; id: Id }
+  | { kind: 'openAttachment'; id: Id }
+export interface Studio {
+  versions: Version[]
+  saved?: Id
+}
+export interface StudioBridge {
+  request(
+    input: StudioAction & { mode: Mode; spaceId: Id }
+  ): Promise<{ ok: true; data: Studio } | { ok: false; recovery: string }>
+}

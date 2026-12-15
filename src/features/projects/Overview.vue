@@ -13,6 +13,7 @@ import {
 } from '@lucide/vue'
 import { stages, type Stage } from '../../shared/contracts'
 import { state, space, run, api, busy } from '../../renderer/workspace'
+import Documents from '../artifacts/Documents.vue'
 import Modal from '../../renderer/Modal.vue'
 const tab = ref<Stage>()
 const icons = { analysis: ScanSearch, design: PanelsTopLeft, implementation: CodeXml, review: ClipboardCheck }
@@ -78,6 +79,7 @@ async function save() {
       </button>
       <p v-if="!tasks.length" class="empty">등록된 작업이 없습니다.</p>
     </section>
+    <Documents />
     <Modal v-if="adding" title="작업 추가" @close="adding = false">
       <form @submit.prevent="save">
         <label>작업명<input v-model="title" required autofocus maxlength="200" /></label>

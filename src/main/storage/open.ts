@@ -1,3 +1,4 @@
+import artifacts from './003-artifacts.sql?raw'
 import sessionSchema from './002-sessions.sql?raw'
 import access from './access.sql?raw'
 import worktrees from './worktrees.sql?raw'
@@ -18,7 +19,8 @@ const migrations = [
   worktrees,
   access,
   sessionSchema,
-  'CREATE TABLE saved_connections(provider TEXT PRIMARY KEY)'
+  'CREATE TABLE saved_connections(provider TEXT PRIMARY KEY)',
+  artifacts
 ]
 
 export function openStore(mode: Mode, root: string) {
