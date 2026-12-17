@@ -1,6 +1,9 @@
 # Local planning documents
 /.docs/
 
+# Local agent settings
+.claude/settings.local.json
+
 # Environment files
 .env
 .env.*
