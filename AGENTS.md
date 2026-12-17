@@ -52,6 +52,8 @@ pnpm test
 pnpm run build
 ```
 
-가드를 고쳤으면 `.claude/hooks/guard.test.sh`를, 루프 스크립트를 고쳤으면 `.claude/loops/tests/run-loop.test.sh`를 실행한다.
+가드를 고쳤으면 `.claude/hooks/guard.test.sh`를, 루프 스크립트를 고쳤으면 `.claude/loops/tests/`의 테스트를 실행한다.
+
+`pnpm run lint`는 아직 통과하지 않는다. 남은 문제는 `lint-zero` 루프 과제로 없애고, 0이 된 뒤 위 검사 목록과 CI에 넣는다. 그 전에도 새 코드에 린트 문제를 더하지 않는다.
 
 자동 검사는 임시 저장소와 가짜 제공사를 사용한다. `tests/setup.ts`가 테스트마다 유료 연결 환경 변수를 지우고 `HOME`을 임시 폴더로 바꾼다. 모의 검증, 실계정 검증, 미실행 항목을 구분해 기록한다.
