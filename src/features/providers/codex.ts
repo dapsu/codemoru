@@ -120,14 +120,15 @@ export function createCodexAdapter(rpc: Rpc, route: Route, key?: string): Provid
       )
       const skills = await rpc
         .request<{ data: { skills: { name: string }[] }[] }>('skills/list', {})
-        .catch(() => ({ data: [] }))
+        .catch(() => null)
       return {
         provider: 'codex',
         route,
         models: models.data
           .filter((m) => !m.hidden)
           .map((m) => ({ value: m.model, displayName: m.displayName || m.model })),
-        skills: skills.data.flatMap((g) => g.skills.map((s) => s.name)),
+        skills: skills?.data.flatMap((g) => g.skills.map((s) => s.name)) ?? [],
+        skillLookup: skills ? 'available' : 'failed',
         stream: true,
         cancel: true,
         resume: true,

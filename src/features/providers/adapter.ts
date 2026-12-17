@@ -13,6 +13,7 @@ export interface Capabilities {
   route: Route
   models: ModelOption[]
   skills: string[]
+  skillLookup?: 'available' | 'failed' | 'unsupported'
   stream: boolean
   cancel: boolean
   resume: boolean
@@ -31,7 +32,25 @@ export interface Frame {
   kind: EventKind
   payload: EventPayload
 }
+export type NativeCall = (input: {
+  turnId: Id
+  name: string
+  digest: string
+  signal: AbortSignal
+  allowDelegation: false
+  tools: []
+}) => Promise<{
+  status: 'completed' | 'rejected'
+  invocationId: Id
+  turnId: Id
+  digest: string
+  text: string
+}>
 export interface ProviderAdapter {
+  native?: {
+    supports: (name: string, digest: string, model: string) => boolean
+    invoke: (turn: TurnInput, request: Parameters<NativeCall>[0]) => ReturnType<NativeCall>
+  }
   capabilities(): Promise<Capabilities>
   start(input: TurnInput): AsyncIterable<Frame>
   decide(requestId: Id, allow: boolean): Promise<void>

@@ -149,6 +149,7 @@ export interface Session {
   parentId: Id | null
   model: string
   draft: string
+  draftRefs?: Id[]
   status: SessionStatus
   turnId: Id | null
   thread: Id | null
@@ -177,8 +178,8 @@ export type ChatAction =
   | { kind: 'handoff'; id: Id; provider: Provider; route: Route; refs: Id[]; notes: HandoffNotes }
   | { kind: 'select'; id: Id }
   | { kind: 'deleteSession'; id: Id; turnId: Id | null }
-  | { kind: 'draft'; id: Id; text: string; model: string }
-  | { kind: 'send'; id: Id; text: string; model: string; route: Route }
+  | { kind: 'draft'; id: Id; refs?: Id[]; text: string; model: string }
+  | { kind: 'send'; id: Id; refs?: Id[]; text: string; model: string; route: Route }
   | { kind: 'cancel'; id: Id; turnId: Id }
   | { kind: 'decide'; id: Id; turnId: Id; requestId: Id; allow: boolean }
   | { kind: 'resume'; id: Id }
@@ -199,6 +200,7 @@ export interface ModelOption {
   displayName: string
 }
 export interface ConnectionInfo {
+  skillLookup?: 'available' | 'failed' | 'unsupported'
   checked: boolean
   subscriptionConnected: boolean
   enabled: boolean
@@ -227,8 +229,15 @@ export interface Version extends ArtifactInput {
   files: { id: Id; name: string }[]
 }
 export type StudioAction =
+  | { kind: 'propose'; input: ProposalInput }
+  | { kind: 'reviseProposal'; id: Id; revision: number; plan: RunPlan }
+  | { kind: 'cancelProposal'; id: Id; revision: number }
+  | { kind: 'roleDefault'; settings: RoleDefault }
+  | { kind: 'connectSkills' }
+  | { kind: 'listSkills'; provider: Provider; model: string; route: Route }
   | { kind: 'saveGuidance'; guidance: Guidance[] }
-  | { kind: 'startRun'; plan: RunPlan }
+  | { kind: 'planProposal'; plan: RunPlan; text: string }
+  | { kind: 'confirmRun'; id: Id; revision: number; consent: Omit<RunConsent, 'spaceId'> }
   | { kind: 'redirect'; id: Id; text: string }
   | { kind: 'cancelRun'; id: Id }
   | { kind: 'createRole'; name: string; instructions: string; tools: Permission[] }
@@ -241,6 +250,8 @@ export type StudioAction =
   | { kind: 'approve' | 'restore' | 'attach'; id: Id }
   | { kind: 'openAttachment'; id: Id }
 export interface Studio {
+  proposal?: RunProposal
+  skills?: SkillOption[]
   runs: RunRecord[]
   guidance: Guidance[]
   library: AgentLibrary
@@ -288,6 +299,7 @@ export interface AgentChoice {
   permission: Permission
 }
 export interface AgentLibrary {
+  defaults: Record<Id, RoleDefault>
   roles: AgentRole[]
   presets: { name: string; choices: AgentChoice[] }[]
 }
@@ -296,7 +308,16 @@ export interface Guidance {
   scope: keyof typeof guidanceScopes
   text: string
 }
+export interface RunConsent {
+  spaceId: Id
+  sourceId?: Id
+  delegated?: Id[]
+  paid?: boolean
+  external?: boolean
+}
 export interface RunStep extends AgentChoice {
+  application?: SkillOption
+  stage?: Stage
   id: Id
   mode: 'single' | 'delegated'
   depends: Id[]
@@ -304,6 +325,10 @@ export interface RunStep extends AgentChoice {
   route: Route
 }
 export interface RunPlan {
+  requestId?: Id
+  sourceText?: string
+  sourceTurnId?: Id | null
+  sourceId?: Id
   spaceId: Id
   stage: Stage
   refs: Id[]
@@ -312,6 +337,7 @@ export interface RunPlan {
   guidance: Guidance[]
 }
 export interface RunRevision {
+  evidence?: string
   revision: number
   text: string
   result: string
@@ -332,4 +358,56 @@ export interface RunRecord {
   treeId: Id | null
   summary: string
   tasks: RunTask[]
+}
+export interface RequestIntent {
+  kind: 'chat' | 'clarify' | 'work'
+  stages: Stage[]
+  ui: boolean
+  debug: boolean
+  reason: string
+}
+export interface SkillOption {
+  key: string
+  name: string
+  source: string
+  version: string
+  digest: string
+  requires: string[]
+  method: 'builtin' | 'instructions' | 'native' | 'blocked'
+  reason: string
+}
+export type RoleDefault = Pick<AgentChoice, 'role' | 'provider' | 'model' | 'skill'> &
+  Pick<AgentRole, 'tools' | 'instructions'>
+export interface SkillPicks {
+  request?: string
+  preset?: string
+  user?: string
+}
+export interface SkillSelection {
+  key: string
+  available: boolean
+  reason: string
+}
+export interface ProposalInput {
+  spaceId: Id
+  sourceId?: Id
+  text: string
+  choice: 'auto' | Stage
+  ui?: boolean
+  provider: Provider
+  model: string
+  route: Route
+  refs: Id[]
+}
+export interface RunProposal {
+  id: Id
+  revision: number
+  intent: RequestIntent
+  plan: RunPlan
+  text: string
+  eligible: Id[]
+  calls: number
+  skills: (SkillOption | null)[]
+  roles: AgentRole[]
+  issues: string[]
 }

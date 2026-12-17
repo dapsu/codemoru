@@ -27,7 +27,7 @@ export function billing(store: Store, vault: Vault = keychain) {
   const enabled = new Set<Provider>()
   const probes = new Map<
     Provider,
-    Pick<ConnectionInfo, 'models' | 'skills' | 'note' | 'subscriptionConnected'>
+    Pick<ConnectionInfo, 'models' | 'skills' | 'note' | 'skillLookup' | 'subscriptionConnected'>
   >()
   function check(p: Provider) {
     if (!['codex', 'claude'].includes(p) || store.mode !== 'live') throw new Error('blocked')
@@ -124,9 +124,15 @@ export function billing(store: Store, vault: Vault = keychain) {
   function report(
     p: Provider,
     subscriptionConnected: boolean,
-    data: Pick<ConnectionInfo, 'models' | 'skills' | 'note'>
+    data: Pick<ConnectionInfo, 'models' | 'skills' | 'note' | 'skillLookup'>
   ) {
-    probes.set(p, { subscriptionConnected, models: data.models, skills: data.skills, note: data.note })
+    probes.set(p, {
+      skillLookup: subscriptionConnected ? data.skillLookup : 'failed',
+      subscriptionConnected,
+      models: data.models,
+      skills: data.skills,
+      note: data.note
+    })
   }
   return { info, update, key, redact, report, streamFilter }
 }

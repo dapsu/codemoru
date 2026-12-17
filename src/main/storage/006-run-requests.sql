@@ -1,0 +1,7 @@
+CREATE TABLE run_requests(
+ requestId TEXT PRIMARY KEY,
+ revision INTEGER NOT NULL,
+ spaceId TEXT NOT NULL REFERENCES spaces,
+ sourceId TEXT,
+ runId TEXT NOT NULL UNIQUE REFERENCES runs
+);

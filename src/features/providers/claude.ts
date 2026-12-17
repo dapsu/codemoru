@@ -48,6 +48,7 @@ export function createClaudeAdapter(client: ClaudeTransport, route: Route, key?:
         route,
         models,
         skills: [],
+        skillLookup: 'unsupported',
         stream: true,
         cancel: true,
         resume: true,

@@ -13,6 +13,7 @@ export interface Execution {
   text: string
   signal: AbortSignal
   allowDelegation: false
+  evidence: (value: string) => void
   path?: string
 }
 interface Executor {
@@ -101,6 +102,7 @@ export function scheduler(store: Store, executor: Executor) {
       sessionId = t.sessionId
     let lock: Awaited<ReturnType<ReturnType<typeof leases>['acquireWrite']>> | undefined
     let turn: Id | undefined
+    let evidence: string | undefined
     let result = ''
     let status: 'completed' | 'failed' | 'cancelled' = 'failed'
     try {
@@ -114,6 +116,7 @@ export function scheduler(store: Store, executor: Executor) {
           throw new Error('changed')
       }
       if (closed || controller.signal.aborted || revision !== t.revision) return
+      executor.validate?.(step)
       const text = prompt(store, run, t)
       executor.checkText?.(text)
       const session = repo.get(sessionId)
@@ -127,11 +130,20 @@ export function scheduler(store: Store, executor: Executor) {
         revision,
         signal: controller.signal,
         allowDelegation: false,
+        evidence: (value) => {
+          evidence = value
+        },
         path: lock?.path
       })
       status = 'completed'
-    } catch {
-      result = '실행할 수 없습니다. 연결과 권한, 입력 길이를 확인하세요.'
+    } catch (error) {
+      const code = error instanceof Error ? error.message : ''
+      result =
+        code === 'unverified'
+          ? '제공사 호출 완료 근거가 없습니다.'
+          : code === 'skillChanged'
+            ? '설치본 또는 권한이 변경되어 적용을 차단했습니다.'
+            : '실행할 수 없습니다. 연결과 권한, 입력 길이를 확인하세요.'
     } finally {
       if (!closed) {
         lock?.release('ended')
@@ -140,6 +152,7 @@ export function scheduler(store: Store, executor: Executor) {
           if (prior) {
             prior.result = result
             prior.status = status
+            prior.evidence = evidence
           }
           if (turn) record(sessionId, turn, 'cancelled', '이전 지시 · 기록만 보존')
         } else {
@@ -148,6 +161,7 @@ export function scheduler(store: Store, executor: Executor) {
             result = ''
           }
           t.status = status
+          t.evidence = status === 'completed' ? evidence : status === 'cancelled' ? '실행 취소' : result
           t.result = result
           if (turn) {
             if (status === 'completed') record(sessionId, turn, 'delta', result)
@@ -185,6 +199,7 @@ export function scheduler(store: Store, executor: Executor) {
         const deps = run.tasks.filter((d) => task.step.depends.includes(d.step.id))
         if (deps.some((d) => !pending(d) && d.status !== 'completed')) {
           task.status = 'cancelled'
+          task.evidence = '선행 작업 미완료'
           changed = true
           continue
         }
@@ -200,11 +215,11 @@ export function scheduler(store: Store, executor: Executor) {
       }
     }
   }
-  async function startRun(input: RunPlan): Promise<Id> {
+  async function startRun(input: RunPlan, onCreate?: (id: Id) => void): Promise<Id> {
     if (closed) throw new Error('deny')
     executor.checkText?.(JSON.stringify(input))
     const plan = structuredClone(input)
-    const { roles, treeId, lead } = validatePlan(store, plan, executor.canWrite)
+    const { roles, treeId, lead } = validatePlan(store, plan, executor.canWrite, !!onCreate)
     for (const s of plan.steps) executor.validate?.(s)
     const run = store.transaction(() => {
       const leadId = repo.create(
@@ -234,7 +249,7 @@ export function scheduler(store: Store, executor: Executor) {
           history: []
         }
       })
-      repo.select(plan.spaceId, leadId)
+      repo.select(plan.spaceId, plan.sourceId ?? leadId)
       const data = { id: randomUUID(), plan, leadId, tasks, treeId, summary: '' }
       for (const t of tasks) {
         const text = prompt(store, data, t)
@@ -242,6 +257,7 @@ export function scheduler(store: Store, executor: Executor) {
         executor.checkText?.(text)
       }
       save(data)
+      onCreate?.(data.id)
       return data
     })
     records.set(run.id, run)
@@ -278,7 +294,8 @@ export function scheduler(store: Store, executor: Executor) {
       if (!affected.has(t.step.id)) continue
       if (t !== task && t.status === 'queued') continue
       const { revision, text: old, result, status } = t
-      t.history.push({ revision, text: old, result, status })
+      t.history.push({ revision, text: old, result, status, evidence: t.evidence })
+      t.evidence = undefined
       t.revision++
       t.status = t === task ? 'queued' : 'cancelled'
       t.result = ''
@@ -307,6 +324,7 @@ export function scheduler(store: Store, executor: Executor) {
     while (jobs.size) await Promise.all([...jobs])
   }
   return {
+    validateStep: executor.validate,
     startRun,
     redirect,
     get,

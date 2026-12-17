@@ -1,4 +1,14 @@
-import type { Stage, AgentChoice, Id, Mode } from '../../shared/contracts'
+import type {
+  RequestIntent,
+  SkillPicks,
+  SkillSelection,
+  SkillOption,
+  AgentLibrary,
+  Stage,
+  AgentChoice,
+  Id,
+  Mode
+} from '../../shared/contracts'
 export function recommend(stage: Stage, ui: boolean, refs: Id[]): AgentChoice[] {
   const roles = {
     analysis: [
@@ -15,7 +25,7 @@ export function recommend(stage: Stage, ui: boolean, refs: Id[]): AgentChoice[] 
     role,
     provider: 'codex',
     model: '',
-    skill: '',
+    skill: mapped(role, false),
     permission: refs.length ? 'references' : 'conversation'
   }))
 }
@@ -51,4 +61,60 @@ export function skillOptions(skills: string[], mode: Mode) {
         : [])
     ]
   })
+}
+function mapped(role: string, debug: boolean) {
+  const names: Record<string, string> = {
+    'technical-research': debug ? 'systematic-debugging' : '',
+    analyst: 'brainstorming',
+    designer: 'writing-plans',
+    implementer: 'test-driven-development',
+    tester: 'test-driven-development',
+    'quality-review': 'verification-before-completion',
+    'spec-review': 'verification-before-completion',
+    'ui-review': 'verification-before-completion'
+  }
+  return names[role] ? 'local:1:' + names[role] : ''
+}
+export function resolveSkill(
+  role: Id,
+  intent: RequestIntent,
+  picks: SkillPicks,
+  options: Pick<SkillOption, 'key' | 'reason'>[]
+): SkillSelection {
+  const sources = [
+    ['이번 지정', picks.request],
+    ['프리셋', picks.preset],
+    ['역할 기본값', picks.user],
+    ['업무 추천', mapped(role, intent.debug)]
+  ] as const
+  const [source, key] = sources.find(([, k]) => k !== undefined && k !== 'auto')!
+  if (!key)
+    return {
+      key: '',
+      available: true,
+      reason: source === '업무 추천' ? '역할 지침만 적용' : source + ' · 스킬 없음'
+    }
+  const option = options.find((o) => o.key === key)
+  if (!option || option.reason)
+    return {
+      key,
+      available: false,
+      reason: option?.reason || '이전 스킬을 확인할 수 없습니다. 다시 선택하세요.'
+    }
+  return {
+    key,
+    available: true,
+    reason: source + ' · ' + (key.split(':')[2] && key.startsWith('local:') ? key.split(':')[2] : '설치 스킬')
+  }
+}
+export function defaultsFor(c: AgentChoice, library: AgentLibrary | undefined, debug = false): AgentChoice {
+  const setting = library?.defaults[c.role]
+  const tools = library?.roles.find((r) => r.id === c.role)?.tools
+  return {
+    ...c,
+    provider: setting?.provider ?? c.provider,
+    model: setting?.model ?? c.model,
+    permission: tools && !tools.includes(c.permission) ? tools[0] : c.permission,
+    skill: setting && setting.skill !== 'auto' ? setting.skill : mapped(c.role, debug)
+  }
 }

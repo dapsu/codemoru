@@ -1,0 +1,1 @@
+ALTER TABLE sessions ADD COLUMN draftRefs TEXT NOT NULL DEFAULT '[]';

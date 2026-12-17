@@ -21,6 +21,9 @@ const recovery: Record<string, string> = {
   length: '메시지는 64,000자, Markdown 파일은 1 MB 이내여야 합니다. 선택한 자료나 본문을 줄이세요.',
   interrupted: '세션이 중단되었습니다. 연결을 확인하거나 새 실행을 시작하세요.',
   secret: '인증 정보가 포함된 내용은 저장하거나 보낼 수 없습니다.',
+  skillSource: 'Superpowers 패키지 이름과 버전을 확인할 수 없습니다. 설치 루트를 선택하세요.',
+  skillChanged: '스킬을 사용할 수 없습니다. 출처와 권한을 확인하고 다시 선택하세요.',
+  expired: '이전 제안이 변경되었거나 만료되었습니다. 다시 추천받으세요.',
   cycle: '작업 의존성이 순환하거나 연결한 작업이 없습니다.',
   conflict: '서로 다른 지침에 같은 항목의 값이 다릅니다. 출처별 지침을 확인하세요.',
   configuration: '단일 세션의 제공사와 연결 경로를 통일하고 작업별 지시를 확인하세요.',
@@ -107,7 +110,7 @@ async function start() {
         return { ok: false, recovery: recovery.busy }
       busy = true
       try {
-        return { ok: true, data: await studio(store, win, input.spaceId, input, chats.runs) }
+        return { ok: true, data: await studio(store, win, input.spaceId, input, chats) }
       } catch (e) {
         const code = e instanceof Error ? e.message : ''
         return {
@@ -194,6 +197,7 @@ async function start() {
           await provision(store).attach(command.spaceId, command.path)
           break
         case 'select':
+          chats.suggestions.invalidate()
           api.select(command.projectId, command.spaceId)
           break
         case 'createGroup':

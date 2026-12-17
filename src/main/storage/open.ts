@@ -1,3 +1,6 @@
+import draftRefs from './007-draft-refs.sql?raw'
+import requests from './006-run-requests.sql?raw'
+import automation from './005-automation.sql?raw'
 import runs from './004-runs.sql?raw'
 import agents from './agents.sql?raw'
 import artifacts from './003-artifacts.sql?raw'
@@ -24,7 +27,10 @@ const migrations = [
   'CREATE TABLE saved_connections(provider TEXT PRIMARY KEY)',
   artifacts,
   agents,
-  runs
+  runs,
+  automation,
+  requests,
+  draftRefs
 ]
 
 export function openStore(mode: Mode, root: string) {

@@ -1,27 +1,34 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ArrowUp, ArrowDown, X, Plus } from '@lucide/vue'
 import {
   permissions,
   providerNames,
   stages,
+  type SkillOption,
   type AgentChoice,
+  type RunProposal,
+  type RunStep,
   type Stage,
   type Permission
 } from '../../shared/contracts'
+import RoleLibrary from './RoleLibrary.vue'
+import { classifyRequest } from './intent'
 import RunSetup from '../runs/RunSetup.vue'
 import Modal from '../../renderer/Modal.vue'
 import { space, state, busy } from '../../renderer/workspace'
 import { studio, request } from '../../renderer/studio'
 import { chat, act } from '../sessions/chat'
-import { recommend, skillOptions } from './recommend'
-const props = defineProps<{ initial?: Stage }>()
-const emit = defineEmits<{ close: [] }>()
+import { recommend, skillOptions, defaultsFor, resolveSkill } from './recommend'
+const props = defineProps<{ initial?: Stage; proposal?: RunProposal }>()
+const emit = defineEmits<{ close: []; started: [] }>()
 const review = ref(false)
-const stage = ref(props.initial ?? space.value?.stage ?? 'analysis')
-const ui = ref(false),
-  refs = ref<string[]>([])
-const choices = ref<AgentChoice[]>([])
+const stage = ref(props.proposal?.plan.stage ?? props.initial ?? space.value?.stage ?? 'analysis')
+const origin = props.proposal
+const ui = ref(origin?.intent.ui ?? false),
+  refs = ref(origin ? [...origin.plan.refs, ...origin.plan.decisions] : [])
+type Choice = AgentChoice & Partial<Pick<RunStep, 'stage' | 'route'>>
+const choices = ref<Choice[]>(origin?.plan.steps.map((s) => ({ ...s })) ?? [])
 const unusedRefs = computed(
   () => refs.value.length > 0 && choices.value.every((c) => c.permission === 'conversation')
 )
@@ -31,15 +38,58 @@ const preset = ref(''),
   instructions = ref(''),
   tools = ref<Permission[]>(['conversation'])
 const demo = state.value?.mode === 'demo'
-function reset() {
-  choices.value = recommend(stage.value, ui.value, refs.value)
+const pinned = new WeakSet<AgentChoice>()
+const fromPreset = new WeakSet<AgentChoice>()
+function pin(c: AgentChoice) {
+  pinned.add(c)
+  fromPreset.delete(c)
 }
-reset()
+function reset() {
+  const keep = choices.value.filter((c) => pinned.has(c))
+  const stagesToUse = origin && stage.value === origin.plan.stage ? origin.intent.stages : [stage.value]
+  const next = stagesToUse.flatMap((stage) =>
+    recommend(stage, ui.value, refs.value)
+      .filter(
+        (c) =>
+          c.role !== 'service-research' ||
+          !origin?.intent.debug ||
+          origin.plan.steps.some((s) => s.role === c.role)
+      )
+      .map((choice) => {
+        const c = defaultsFor(choice, library.value, origin?.intent.debug)
+        const base = origin?.plan.steps[0]
+        return {
+          ...c,
+          stage,
+          ...(base ? { provider: base.provider, model: base.model, route: base.route } : {})
+        }
+      })
+  )
+  choices.value = next
+    .map((c) => keep.find((x) => x.role === c.role && (!x.stage || x.stage === c.stage)) ?? c)
+    .concat(keep.filter((x) => !next.some((c) => c.role === x.role)))
+}
+if (!origin) reset()
+watch(
+  () => !!library.value,
+  (ready) => {
+    if (ready && !origin) reset()
+  }
+)
+function selection(c: AgentChoice) {
+  const fromDefault = library.value?.defaults[c.role]?.skill
+  const picks = fromPreset.has(c)
+    ? { preset: c.skill }
+    : pinned.has(c)
+      ? { request: c.skill }
+      : { user: fromDefault }
+  return resolveSkill(c.role, origin?.intent ?? classifyRequest('', stage.value), picks, skills(c))
+}
 function role(c: AgentChoice) {
   return library.value?.roles.find((r) => r.id === c.role)
 }
 function changeRole(c: AgentChoice) {
-  c.permission = role(c)!.tools[0]
+  Object.assign(c, defaultsFor({ ...c, permission: role(c)!.tools[0] }, library.value, origin?.intent.debug))
 }
 function move(i: number, by: number) {
   choices.value.splice(i + by, 0, ...choices.value.splice(i, 1))
@@ -48,6 +98,11 @@ function apply(name: string) {
   const item = library.value?.presets.find((p) => p.name === name)
   if (item) {
     choices.value = item.choices.map((c) => ({ ...c }))
+    choices.value.forEach((c) => {
+      pinned.add(c)
+      fromPreset.add(c)
+      c.permission = role(c)?.tools.includes('conversation') ? 'conversation' : role(c)!.tools[0]
+    })
     preset.value = name
   }
 }
@@ -65,8 +120,55 @@ async function create() {
     tools.value = ['conversation']
   }
 }
-function skills(c: AgentChoice) {
+const available = ref<Record<string, SkillOption[]>>({})
+const defaultRoute = demo ? 'demo' : 'subscription'
+function lookup(c: Choice) {
+  return [c.provider, c.route ?? defaultRoute, c.model].join('/')
+}
+let fetching = 0
+async function refreshSkills() {
+  const ticket = ++fetching
+  const options: Record<string, SkillOption[]> = {}
+  const inputs = [
+    ...(['codex', 'claude'] as const).map(
+      (provider) => ({ provider, model: '', route: defaultRoute }) as const
+    ),
+    ...choices.value
+  ]
+  for (const c of inputs) {
+    const { provider, model } = c,
+      route = c.route ?? defaultRoute
+    const key = [provider, route, model].join('/')
+    if (options[key]) continue
+    const response = await request({ kind: 'listSkills', provider, model, route })
+    if (ticket !== fetching) return
+    if (response?.skills) {
+      options[key] = response.skills
+      if (!model && route === defaultRoute) options[provider] = response.skills
+    }
+  }
+  available.value = options
+}
+async function connectSkills() {
+  if (await request({ kind: 'connectSkills' })) await refreshSkills()
+}
+async function probe(provider: AgentChoice['provider']) {
+  await act({ kind: 'probe', provider, route: 'subscription' })
+  await refreshSkills()
+}
+watch(() => choices.value.map(lookup).join('|'), refreshSkills, { immediate: true })
+function skills(c: Choice) {
+  if (available.value[lookup(c)]) return available.value[lookup(c)]
   return skillOptions(chat.value?.connections?.[c.provider].skills ?? [], state.value!.mode)
+}
+function started() {
+  emit('started')
+  emit('close')
+}
+function addRole() {
+  const choice = defaultsFor(recommend(stage.value, ui.value, refs.value)[0], library.value)
+  choices.value.push({ ...choice, stage: stage.value })
+  pin(choices.value.at(-1)!)
 }
 function models(c: AgentChoice) {
   return demo
@@ -76,6 +178,7 @@ function models(c: AgentChoice) {
 </script>
 <template>
   <Modal class="wide" title="에이전트 라이브러리" @close="emit('close')">
+    <button v-if="!demo" @click="connectSkills">Superpowers 설치 폴더 연결</button>
     <div class="row">
       <select v-model="stage" aria-label="업무 단계" @change="reset">
         <option v-for="(label, k) in stages" :value="k" :key="k">{{ label }}</option>
@@ -93,6 +196,7 @@ function models(c: AgentChoice) {
       >
       <small>자료 선택 후 다시 추천하면 구성에 반영됩니다.</small>
     </details>
+    <RoleLibrary v-if="library" :options="available" @saved="reset" />
     <details>
       <summary>역할 지침과 사용자 역할 추가</summary>
       <p v-for="r in library?.roles" :key="r.id">
@@ -116,17 +220,13 @@ function models(c: AgentChoice) {
       </button>
     </div>
     <div class="row" v-if="!demo">
-      <button
-        v-for="(name, k) in providerNames"
-        :key="k"
-        @click="act({ kind: 'probe', provider: k, route: 'subscription' })"
-      >
+      <button v-for="(name, k) in providerNames" :key="k" @click="probe(k)">
         {{ name }} · {{ chat?.connections?.[k].subscriptionConnected ? '연결됨' : '연결 확인' }}
       </button>
     </div>
-    <section v-for="(c, i) in choices" :key="i" class="choice">
+    <section v-for="(c, i) in choices" :key="i" class="choice" @change="pin(c)">
       <div class="row">
-        <strong>{{ i + 1 }}</strong>
+        <strong>{{ i + 1 }} {{ c.stage && origin ? stages[c.stage] : '' }}</strong>
         <select v-model="c.role" aria-label="역할" @change="changeRole(c)">
           <option v-for="r in library?.roles" :key="r.id" :value="r.id">{{ r.name }}</option>
         </select>
@@ -152,16 +252,18 @@ function models(c: AgentChoice) {
         </select>
         <select v-model="c.skill" aria-label="스킬">
           <option value="">스킬 없음</option>
+          <option v-if="c.skill && !skills(c).some((s) => s.key === c.skill)" disabled :value="c.skill">
+            재선택 필요
+          </option>
           <option v-for="s in skills(c)" :key="s.key" :value="s.key" :disabled="!!s.reason">
             {{ s.source }} {{ s.version }} / {{ s.name }} {{ s.reason }}
           </option>
         </select>
       </div>
       <small>{{ role(c)?.instructions }}</small>
+      <small :class="{ error: !selection(c).available }"> · {{ selection(c).reason }}</small>
     </section>
-    <button v-if="choices.length < 20" @click="choices.push(recommend(stage, ui, refs)[0])">
-      <Plus />역할 추가
-    </button>
+    <button v-if="choices.length < 20" @click="addRole"><Plus />역할 추가</button>
     <div class="row">
       <input v-model="preset" placeholder="프리셋 이름" maxlength="60" /><button
         class="outline"
@@ -176,7 +278,11 @@ function models(c: AgentChoice) {
     <button
       class="primary next"
       :disabled="
-        unusedRefs || !library || !choices.length || busy || choices.some((c) => c.permission === 'write')
+        unusedRefs ||
+        !library ||
+        !choices.length ||
+        busy ||
+        choices.some((c) => c.permission === 'write' || !selection(c).available)
       "
       @click="review = true"
     >
@@ -186,9 +292,10 @@ function models(c: AgentChoice) {
       v-if="review"
       :stage="stage"
       :choices="choices"
+      :proposal="origin"
       :refs="refs"
       @back="review = false"
-      @started="emit('close')"
+      @started="started"
     />
   </Modal>
 </template>

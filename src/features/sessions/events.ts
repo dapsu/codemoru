@@ -25,7 +25,7 @@ export function sessions(store: Store) {
   function get(id: Id) {
     const row = db.prepare('SELECT * FROM sessions WHERE id=?').get(id)
     if (!row) throw new Error('session')
-    return row as unknown as Omit<Session, 'events'>
+    return { ...row, draftRefs: JSON.parse(String(row.draftRefs)) } as unknown as Omit<Session, 'events'>
   }
   function select(spaceId: Id, id: Id) {
     if (get(id).spaceId !== spaceId) throw new Error('session')
@@ -88,7 +88,7 @@ export function sessions(store: Store) {
         )
         .all(row.id)
         .map((e) => ({ ...e, payload: JSON.parse(String(e.payload)) }))
-      return { ...row, events } as unknown as Session
+      return { ...row, events, draftRefs: JSON.parse(String(row.draftRefs)) } as unknown as Session
     })
   }
   function waiting(): Record<Id, number> {
@@ -107,7 +107,7 @@ export function sessions(store: Store) {
     const selected = db.prepare('SELECT id FROM selected_session WHERE spaceId=?').get(spaceId)
     return { sessions: restore(spaceId), selected: selected ? String(selected.id) : null, waiting: waiting() }
   }
-  function draft(id: Id, text: string, model: string) {
+  function draft(id: Id, text: string, model: string, refs: Id[] = []) {
     if (
       typeof text !== 'string' ||
       typeof model !== 'string' ||
@@ -115,7 +115,12 @@ export function sessions(store: Store) {
       !/^[a-zA-Z0-9_.:-]{0,120}$/.test(model)
     )
       throw new Error('input')
-    db.prepare('UPDATE sessions SET draft=?,model=? WHERE id=?').run(text, model, id)
+    db.prepare('UPDATE sessions SET draft=?,model=?,draftRefs=? WHERE id=?').run(
+      text,
+      model,
+      JSON.stringify(refs),
+      id
+    )
   }
   function begin(id: Id, text: string, route: Route, model = '', preserveDraft = false) {
     const turnId = randomUUID()

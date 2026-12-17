@@ -82,7 +82,12 @@ function available(id: string) {
           <summary>
             {{ providerNames[t.step.provider] }} · {{ t.step.model || '기본 모델' }} · 지시와 결과
           </summary>
-          <p>{{ t.role.instructions }}</p>
+          <p>{{ stages[t.step.stage ?? r.plan.stage] }} · {{ t.role.instructions }}</p>
+          <p v-if="t.step.application">
+            {{ t.step.application.name }} · {{ t.step.application.source }} {{ t.step.application.version }} ·
+            {{ t.step.application.method }} · {{ t.step.application.digest }}
+          </p>
+          <p>{{ t.evidence }}</p>
           <p>{{ t.text }}</p>
           <p>{{ t.result }}</p>
         </details>
@@ -91,7 +96,7 @@ function available(id: string) {
           <div v-for="h in t.history" :key="h.revision">
             <small>r{{ h.revision }} · {{ status[h.status] }}</small>
             <p>{{ h.text }}</p>
-            <p>{{ h.result }}</p>
+            <p>{{ h.evidence }} {{ h.result }}</p>
           </div>
         </details>
       </section>
@@ -108,6 +113,10 @@ function available(id: string) {
                 : '구독 로그인'
           }}</b
         >
+        <p v-if="changing.step.application">
+          같은 스킬을 다시 적용합니다. {{ changing.step.application.source }} ·
+          {{ changing.step.application.name }} · {{ changing.step.application.method }}
+        </p>
         <p>{{ changing.result || status[changing.status] }}</p>
         <label>새 지시<textarea rows="5" v-model="text" required maxlength="12000" /></label>
         <small

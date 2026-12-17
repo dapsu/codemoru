@@ -12,7 +12,10 @@ export async function request(action: StudioAction) {
   const spaceId = state.value?.spaceId,
     mode = state.value?.mode
   if (!spaceId || !mode) return
-  const writing = action.kind !== 'list'
+  const transient = ['listSkills', 'propose', 'cancelProposal', 'reviseProposal', 'planProposal'].includes(
+    action.kind
+  )
+  const writing = action.kind !== 'list' && !transient
   if (writing) {
     if (busy.value) return
     busy.value = true
@@ -25,6 +28,8 @@ export async function request(action: StudioAction) {
       mode
     })
     if (state.value?.mode !== mode || state.value.spaceId !== spaceId) return
+    if (result.ok && transient) return result.data
+    if (!result.ok && action.kind === 'cancelProposal') return
     if (result.ok) return (studio.value = result.data)
     error.value = result.recovery
   } catch {

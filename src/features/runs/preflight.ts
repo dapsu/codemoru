@@ -24,3 +24,27 @@ export function validDependencies(steps: RunStep[]) {
   }
   return true
 }
+export function canDelegate(step: Pick<RunStep, 'role'>) {
+  return step.role !== 'analyst'
+}
+export function sequence(steps: RunStep[]) {
+  let previous: RunStep[] = []
+  return steps.map((s, i) => {
+    const prior = steps[i - 1]
+    if (s.stage !== prior?.stage) previous = []
+    const independent = s.stage === 'analysis' && s.role !== 'analyst'
+    const deps =
+      s.role === 'analyst' && previous.length
+        ? previous
+        : independent
+          ? steps
+              .slice(0, i)
+              .filter((t) => t.stage !== s.stage)
+              .slice(-1)
+          : prior
+            ? [prior]
+            : []
+    previous = [...previous, s]
+    return { ...s, depends: deps.map((d) => d.id) }
+  })
+}

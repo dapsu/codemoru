@@ -1,5 +1,6 @@
+import { classifyRequest } from '../features/agents/intent'
 import { guidance } from '../features/runs/context'
-import type { scheduler } from '../features/runs/scheduler'
+import type { controller } from '../features/sessions/controller'
 import { library } from '../features/agents/library'
 import { basename } from 'node:path'
 import { markdown, readMarkdown } from '../features/artifacts/markdown'
@@ -13,8 +14,9 @@ export async function studio(
   win: BrowserWindow,
   spaceId: Id,
   action: StudioAction,
-  runs: ReturnType<typeof scheduler>
+  chats: ReturnType<typeof controller>
 ): Promise<Studio> {
+  const { runs, catalog } = chats
   const row = store.db
     .prepare('SELECT archived FROM spaces WHERE id=? AND id=(SELECT spaceId FROM selection)')
     .get(spaceId)
@@ -33,16 +35,44 @@ export async function studio(
   })
   let saved: Id | undefined
   switch (action.kind) {
+    case 'connectSkills': {
+      if (store.mode !== 'live') throw new Error('deny')
+      const choice = await dialog.showOpenDialog(win, {
+        title: 'Superpowers 설치 루트 선택',
+        properties: ['openDirectory']
+      })
+      if (!choice.canceled) catalog.connect(choice.filePaths[0])
+      break
+    }
+    case 'listSkills':
+      return { ...snapshot(), skills: await catalog.listSkills(action.provider, action.route, action.model) }
+    case 'propose':
+      if (action.input.spaceId !== spaceId) throw new Error('deny')
+      return { ...snapshot(), proposal: await chats.suggestions.propose(action.input) }
+    case 'reviseProposal':
+      if (action.plan.spaceId !== spaceId) throw new Error('deny')
+      return { ...snapshot(), proposal: chats.suggestions.revise(action.id, action.revision, action.plan) }
+    case 'cancelProposal':
+      if (chats.suggestions.get(action.id, action.revision).plan.spaceId !== spaceId) throw new Error('deny')
+      chats.suggestions.cancel(action.id, action.revision)
+      break
     case 'list':
       break
     case 'saveGuidance':
       guidance(store, spaceId).save(action.guidance)
       break
-    case 'startRun': {
+    case 'planProposal': {
       if (action.plan.spaceId !== spaceId) throw new Error('deny')
-      await runs.startRun(action.plan)
-      break
+      const proposal = chats.suggestions.stage(
+        action.plan,
+        action.text,
+        classifyRequest(action.text, action.plan.stage)
+      )
+      return { ...snapshot(), proposal }
     }
+    case 'confirmRun':
+      saved = await chats.confirmRun(action.id, action.revision, { ...action.consent, spaceId })
+      break
     case 'redirect': {
       if (runs.find(action.id).run.plan.spaceId !== spaceId) throw new Error('deny')
       runs.redirect(action.id, action.text)
@@ -53,6 +83,9 @@ export async function studio(
       runs.cancel(action.id)
       break
     }
+    case 'roleDefault':
+      library(store).setDefault(action.settings)
+      break
     case 'createRole':
       library(store).create(action.name, action.instructions, action.tools)
       break

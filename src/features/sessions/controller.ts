@@ -1,3 +1,7 @@
+import { versions } from '../artifacts/versions'
+import { confirmations, applySkill, invokeNative } from '../runs/skillExecution'
+import { proposals } from '../runs/proposal'
+import { skillCatalog } from '../agents/skills'
 import { scheduler } from '../runs/scheduler'
 import { setTimeout as delay } from 'node:timers/promises'
 import { handoff, handoffTargets } from './handoff'
@@ -20,6 +24,12 @@ interface Job {
 export function controller(store: Store, notify: () => void, live?: Factory) {
   const repo = sessions(store)
   const costs = billing(store)
+  const native = new Map<Provider, NonNullable<ProviderAdapter['native']>['supports']>()
+  const catalog = skillCatalog(
+    store,
+    costs.info,
+    (provider, model, option) => native.get(provider)?.(option.name, option.digest, model) ?? false
+  )
   const jobs = new Map<Id, Job>()
   let closed = false
   const checks = new Set<ProviderAdapter>()
@@ -54,10 +64,19 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
           throw new Error('connection')
       } else if (step.route !== 'api' || !info.enabled || !info.ready) throw new Error('connection')
     },
-    async execute({ step, text, session, turnId, signal }) {
+    async execute({ step, text, session, turnId, signal, evidence }) {
+      const application = step.application ? await applySkill(catalog, step, step.application) : undefined
+      signal.throwIfAborted()
+      const original = application?.body
+      if (original) text = original + '\n\n' + text
+      if (text.length > 64000 || costs.redact(text) !== text) throw new Error('blocked')
+      function finish(body: string, proof = '') {
+        evidence((application?.evidence ?? '역할 지침만 적용') + proof)
+        return costs.redact(original ? body.replaceAll(original, '[설치 지침 생략]') : body)
+      }
       if (store.mode === 'demo') {
         await delay(650, undefined, { signal })
-        return 'Loopbox 모의 응답 · ' + step.role + '\n' + text.split('요청\n').at(-1)
+        return finish('Loopbox 모의 응답 · ' + step.role + '\n' + text.split('요청\n').at(-1))
       }
       const adapter = connect(step.provider, step.route)
       const abort = () => {
@@ -67,17 +86,30 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
       signal.addEventListener('abort', abort, { once: true })
       try {
         let body = ''
-        for await (const frame of adapter.start({
+        const input = {
           session: { ...session, thread: null },
           turnId,
           text,
           model: step.model,
           route: step.route,
-          permissions: 'conversation'
-        })) {
+          permissions: 'conversation' as const
+        }
+        if (application?.native) {
+          const { name, digest } = application.native
+          const api = adapter.native
+          if (!api?.supports(name, digest, step.model)) throw new Error('skillChanged')
+          const result = await invokeNative((request) => api.invoke(input, request), {
+            name,
+            digest,
+            signal,
+            turnId
+          })
+          return finish(result.text, ' · 완료 ' + costs.redact(result.invocationId))
+        }
+        for await (const frame of adapter.start(input)) {
           if (signal.aborted) throw new Error('cancelled')
           if (frame.kind === 'delta') body += frame.payload.text ?? ''
-          else if (frame.kind === 'completed') return costs.redact(body)
+          else if (frame.kind === 'completed') return finish(body)
           else if (frame.kind !== 'remote') throw new Error('blocked')
         }
         throw new Error('failed')
@@ -87,8 +119,28 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
       }
     }
   })
+  const suggestions = proposals(store, catalog, runs.validateStep)
+  const confirmRun = confirmations(store, catalog, suggestions, runs)
+  function documents(spaceId: Id, refs: Id[] = []) {
+    if (!Array.isArray(refs) || new Set(refs).size !== refs.length) throw new Error('deny')
+    if (!refs.length) return []
+    const docs = versions(store).list(spaceId)
+    return refs.map((id) => {
+      const v = docs.find((d) => d.id === id)
+      if (!v) throw new Error('deny')
+      return v
+    })
+  }
   function send(action: Extract<ChatRequest, { kind: 'send' }>) {
-    const { id, route, text, model } = action
+    const { id, route, model } = action
+    if (!action.text.trim()) throw new Error('input')
+    const text = [
+      action.text,
+      ...documents(action.spaceId, action.refs).map(
+        (v) => '[' + v.topic + ' / ' + v.title + ' v' + v.number + ']\n' + v.body
+      )
+    ].join('\n\n')
+    if (text.length > 64000) throw new Error('length')
     if (costs.redact(text) !== text || costs.redact(model) !== model) throw new Error('secret')
     const session = repo.get(id)
     if (jobs.has(id) || active(session.status) || session.status === 'interrupted') throw new Error('busy')
@@ -178,13 +230,18 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
     if (space.archived && !['list', 'select', 'cancel'].includes(action.kind)) throw new Error('archived')
     if ('id' in action && runs.locked(action.id) && !['select', 'handoff'].includes(action.kind))
       throw new Error('busy')
+    if (action.kind === 'draft' || action.kind === 'send' || action.kind === 'deleteSession')
+      suggestions.invalidate(action.id)
+    if (['create', 'handoff', 'select', 'billing'].includes(action.kind)) suggestions.invalidate()
     switch (action.kind) {
       case 'probe': {
         if (action.route !== 'subscription') throw new Error('blocked')
         const candidate = connect(action.provider, action.route)
+        native.delete(action.provider)
         checks.add(candidate)
         try {
           const info = await candidate.capabilities()
+          if (candidate.native) native.set(action.provider, candidate.native.supports)
           costs.report(action.provider, true, info)
         } catch (error) {
           costs.report(action.provider, false, {
@@ -247,7 +304,8 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
         repo.deleteSession(spaceId, action.id, action.turnId)
         break
       case 'draft':
-        repo.draft(action.id, costs.redact(action.text), costs.redact(action.model))
+        documents(spaceId, action.refs)
+        repo.draft(action.id, costs.redact(action.text), costs.redact(action.model), action.refs)
         break
       case 'send':
         send(action)
@@ -312,6 +370,9 @@ export function controller(store: Store, notify: () => void, live?: Factory) {
   return {
     request,
     runs,
+    catalog,
+    suggestions,
+    confirmRun,
     close,
     busy: () => runs.busy() || updating || jobs.size > 0 || checks.size > 0,
     activeIn: (spaceId: Id) =>

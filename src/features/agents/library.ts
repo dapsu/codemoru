@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   permissions,
   providerNames,
+  type RoleDefault,
   type AgentChoice,
   type AgentLibrary,
   type AgentRole,
@@ -38,7 +39,19 @@ export function library(store: Store) {
       .prepare('SELECT * FROM agent_presets ORDER BY rowid')
       .all()
       .map((r) => ({ name: String(r.name), choices: JSON.parse(String(r.choices)) }))
-    return { roles: [...builtins, ...roles], presets }
+    const defaults: Record<string, RoleDefault> = Object.fromEntries(
+      db
+        .prepare('SELECT * FROM role_defaults')
+        .all()
+        .map((r) => [r.role, JSON.parse(String(r.settings))])
+    )
+    return {
+      roles: [...builtins, ...roles].map((r) =>
+        defaults[r.id] ? { ...r, tools: defaults[r.id].tools, instructions: defaults[r.id].instructions } : r
+      ),
+      defaults,
+      presets
+    }
   }
   function create(name: string, instructions: string, tools: Permission[]) {
     if (
@@ -61,7 +74,27 @@ export function library(store: Store) {
     )
     return id
   }
-  function validate(c: AgentChoice) {
+  function setDefault(input: RoleDefault) {
+    const { role, instructions, tools, provider, model, skill } = input
+    if (
+      !list().roles.some((r) => r.id === role) ||
+      !instructions.trim() ||
+      instructions.length > 4000 ||
+      !Array.isArray(tools) ||
+      !tools.length ||
+      tools.some((t) => !Object.hasOwn(permissions, t)) ||
+      !Object.hasOwn(providerNames, provider) ||
+      !/^[A-Za-z0-9_.:-]{0,120}$/.test(model) ||
+      typeof skill !== 'string' ||
+      skill.length > 300
+    )
+      throw new Error('deny')
+    db.prepare('INSERT OR REPLACE INTO role_defaults VALUES (?,?)').run(
+      role,
+      JSON.stringify({ role, instructions, tools, provider, model, skill })
+    )
+  }
+  function validate(c: AgentChoice, settings = false) {
     const role = list().roles.find((r) => r.id === c.role)
     const skill = skillOptions([], store.mode).find((s) => s.key === c.skill && !s.reason)
     if (
@@ -71,7 +104,7 @@ export function library(store: Store) {
       typeof c.model !== 'string' ||
       !/^[A-Za-z0-9_.:-]{0,120}$/.test(c.model) ||
       typeof c.skill !== 'string' ||
-      (c.skill && !skill)
+      (c.skill && !skill && !(settings && /^superpowers:[\w-]+:[\w.+-]+:[a-f0-9]{64}$/.test(c.skill)))
     )
       throw new Error('deny')
     return { role, skill }
@@ -79,11 +112,11 @@ export function library(store: Store) {
   function save(name: string, choices: AgentChoice[]) {
     if (!name.trim() || name.length > 60 || !choices.length || choices.length > 20) throw new Error('deny')
     const copy = choices.map((c) => {
-      validate(c)
+      validate(c, true)
       const { role, provider, model, permission, skill } = c
       return { role, provider, model, permission, skill }
     })
     db.prepare('INSERT OR REPLACE INTO agent_presets VALUES(?,?)').run(name.trim(), JSON.stringify(copy))
   }
-  return { list, create, save, validate }
+  return { list, create, save, validate, setDefault }
 }
