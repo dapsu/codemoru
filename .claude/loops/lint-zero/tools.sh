@@ -13,7 +13,7 @@ test_checked() {
   out=$(cd "$ROOT" && pnpm exec vitest run 2>&1)
   rc=$?
   printf '%s\n' "$out" | grep -E '^[[:space:]]*(Test Files|Tests)[[:space:]]'
-  total=$(printf '%s\n' "$out" | grep -E '^[[:space:]]*Tests[[:space:]]' | grep -oE '\([0-9]+\)' | tr -d '()')
+  total=$(printf '%s\n' "$out" | "$SCRIPT_DIR/../test-count.sh")
   baseline=$(sed -n 's/^TEST_TOTAL=//p' "$ROOT/.loop/baseline.env" 2>/dev/null)
   if [ "$rc" -ne 0 ]; then
     echo "TEST: 실패"

@@ -66,8 +66,7 @@ cp "$WT/.claude/loops/$TASK/PROMPT.md" "$WT/.loop/PROMPT.md" || die "PROMPT.md �
 step "7/7 기준선(typecheck, test)"
 (cd "$WT" && pnpm run typecheck) || die "기준선 typecheck 실패"
 test_out=$(cd "$WT" && pnpm test 2>&1) || { printf '%s\n' "$test_out" | tail -n 20; die "기준선 test 실패"; }
-total=$(printf '%s\n' "$test_out" | grep -E '^[[:space:]]*Tests[[:space:]]' | grep -oE '\([0-9]+\)' | tr -d '()')
-[[ $total =~ ^[0-9]+$ ]] || die "테스트 수를 읽지 못했습니다"
+total=$(printf '%s\n' "$test_out" | "$WT/.claude/loops/test-count.sh") || { printf '%s\n' "$test_out" | tail -n 5; die "테스트 수를 읽지 못했습니다"; }
 printf 'BASE_BRANCH=%s\nTEST_TOTAL=%s\n' "$BASE_BRANCH" "$total" > "$WT/.loop/baseline.env"
 echo "TEST_TOTAL=$total"
 

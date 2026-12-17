@@ -32,6 +32,7 @@ jobs:
       - run: .claude/loops/tests/run-loop.test.sh
       - run: .claude/loops/tests/guard-diff.test.sh
       - run: .claude/loops/tests/tools.test.sh
+      - run: .claude/loops/tests/test-count.test.sh
       # AGENTS.md의 검증 명령과 같아야 한다. 어긋나면 이 파일을 AGENTS.md에 맞춘다
       - run: pnpm run typecheck
       - run: pnpm test
