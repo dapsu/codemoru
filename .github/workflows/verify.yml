@@ -1,0 +1,35 @@
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    # 앱이 macOS 전용이고 테스트가 macOS의 경로·키체인 동작을 전제로 한다
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: .claude/hooks/guard.test.sh
+      # AGENTS.md의 검증 명령과 같아야 한다. 어긋나면 이 파일을 AGENTS.md에 맞춘다
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - run: pnpm run build
