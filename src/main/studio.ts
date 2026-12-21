@@ -1,3 +1,4 @@
+import { design } from '../features/design/evidence'
 import { analysis } from '../features/analysis/collect'
 import { classifyRequest } from '../features/agents/intent'
 import { guidance } from '../features/runs/context'
@@ -33,6 +34,7 @@ export async function studio(
     versions: docs.list(spaceId),
     guidance: guidance(store, spaceId).list(),
     analysis: analysis(store, spaceId).view(),
+    design: design(store, spaceId).view(),
     runs: runs.list(spaceId)
   })
   let saved: Id | undefined
@@ -161,6 +163,15 @@ export async function studio(
       break
     case 'saveAnalysis':
       saved = analysis(store, spaceId).save(action.draft, action.decisions)
+      break
+    case 'saveEvidence':
+      design(store, spaceId).saveEvidence(action.input, action.id)
+      break
+    case 'saveChange':
+      design(store, spaceId).saveChange(action.input, action.id)
+      break
+    case 'saveDesign':
+      saved = design(store, spaceId).save(action.draft, action.refs)
       break
     case 'openAttachment': {
       if (await shell.openPath(docs.file(spaceId, action.id))) throw new Error('unavailable')

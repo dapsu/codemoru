@@ -254,11 +254,15 @@ export type StudioAction =
   | { kind: 'addQuestion'; text: string }
   | { kind: 'answerQuestion'; id: Id; text: string }
   | { kind: 'saveAnalysis'; draft: AnalysisDraft; decisions: Id[] }
+  | { kind: 'saveEvidence'; input: EvidenceInput; id?: Id }
+  | { kind: 'saveChange'; input: ChangeInput; id?: Id }
+  | { kind: 'saveDesign'; draft: DesignDraft; refs: Id[] }
 export interface Studio {
   proposal?: RunProposal
   skills?: SkillOption[]
   runs: RunRecord[]
   analysis: AnalysisView
+  design: DesignView
   guidance: Guidance[]
   library: AgentLibrary
   markdown?: MarkdownInfo
@@ -459,4 +463,64 @@ export interface AnalysisView {
   draft: AnalysisDraft
   docId: Id | null
   findings: Analysis
+}
+export const evidenceKinds = {
+  guidance: '지침',
+  similar: '유사 구현',
+  utility: '공용 유틸·호출부',
+  history: '관련 이력'
+}
+export const evidenceStates = {
+  verified: '확인함',
+  missing: '위치 없음',
+  unlinked: '워크트리 미연결',
+  unchecked: '앱이 확인하지 않음'
+}
+export interface EvidenceInput {
+  kind: keyof typeof evidenceKinds
+  /** 워크트리 기준 상대 경로(선택적으로 `:줄`). 관련 이력은 커밋이나 이슈 표기다. */
+  location: string
+  note: string
+}
+export interface Evidence extends EvidenceInput {
+  id: Id
+  spaceId: Id
+  /** 조회 시점에 앱이 연결된 워크트리에서 다시 확인한 결과다. */
+  state: keyof typeof evidenceStates
+}
+export interface ChangeInput {
+  path: string
+  summary: string
+  reuse: Id[]
+  alternative: string
+  cost: string
+}
+export interface DesignChange extends ChangeInput {
+  id: Id
+  spaceId: Id
+}
+export interface DesignOption {
+  title: string
+  cost: string
+  /** 대안이 걸린 변경 파일. 전체에 해당하면 빈 문자열이다. */
+  path: string
+}
+export interface Design {
+  inputs: Id[]
+  verified: Evidence[]
+  unverified: Evidence[]
+  changes: DesignChange[]
+  alternatives: DesignOption[]
+}
+export interface DesignDraft {
+  summary: string
+  ui: boolean
+}
+export interface DesignView {
+  evidence: Evidence[]
+  changes: DesignChange[]
+  draft: DesignDraft
+  docId: Id | null
+  previewTaskId: Id | null
+  result: Design
 }
