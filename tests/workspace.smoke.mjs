@@ -21,10 +21,13 @@ async function check(run) {
     page.setDefaultTimeout(5000)
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
-    await app.evaluate(({ dialog }, path) => {
+    await app.evaluate(({ dialog, shell }, path) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+      // Opening a source hands the URL to the user's browser. Record it instead of launching one.
+      globalThis.openedUrls = []
+      shell.openExternal = async (url) => void globalThis.openedUrls.push(url)
     }, repo)
-    await run(page)
+    await run(page, app)
     assert.deepEqual(errors, [])
   } finally {
     await app.close()
@@ -53,7 +56,45 @@ esac
     { mode: 0o700 }
   )
   execFileSync('git', ['clone', '-q', '-b', 'main', 'tests/fixtures/repo.bundle', repo])
-  await check(async (page) => {
+  await check(async (page, app) => {
+    // T14: sources, questions and the analysis document in a separate demo space
+    await page.locator('.entry').filter({ hasText: '재생 통계 시각화' }).click()
+    await page.getByRole('heading', { name: '재생 통계 시각화' }).waitFor()
+    await page.locator('nav button', { hasText: '요구사항 분석' }).click()
+    const modal = page.locator('dialog[open]')
+    await page.getByRole('button', { name: '자료 추가' }).click()
+    // Korean text typed right after an ASCII field leaks its first jamo into that field. Fill Korean first.
+    await modal.getByLabel('요약').fill('장르 필터는 목록 상단에 둔다.')
+    await modal.getByLabel('채택 이유').fill('Loopbox 목록 구조와 같다.')
+    await modal.getByLabel('URL 또는 파일 위치').fill('https://loopbox.example/filters')
+    await modal.getByLabel('이 자료를 직접 열어 내용을 확인했습니다').check()
+    await modal.getByRole('button', { name: '저장' }).click()
+    await page.getByRole('button', { name: '자료 추가' }).click()
+    await modal.getByLabel('요약').fill('응답 형식 문서')
+    await modal.getByLabel('URL 또는 파일 위치').fill('https://loopbox.example/missing')
+    await modal.getByLabel('판정').selectOption('failed')
+    assert.equal(await modal.getByLabel('이 자료를 직접 열어 내용을 확인했습니다').isDisabled(), true)
+    await modal.getByRole('button', { name: '저장' }).click()
+    await page.getByText('1개 확인 · 1개 누락').waitFor()
+    await page.getByRole('button', { name: '브라우저로 열기' }).first().click()
+    assert.deepEqual(await app.evaluate(() => globalThis.openedUrls), ['https://loopbox.example/filters'])
+    await page.getByText('1개 확인 · 1개 누락').waitFor()
+    await page.getByLabel('새 질문').fill('기본 선택은 전체인가요?')
+    await page.getByRole('button', { name: '질문 추가' }).click()
+    await page.getByRole('button', { name: '답변', exact: true }).click()
+    await modal.getByLabel('답변').fill('전체를 기본으로 둔다.')
+    await modal.getByRole('button', { name: '결정으로 저장' }).click()
+    await page.getByText('결정으로 저장됨').waitFor()
+    await page.getByLabel('범위', { exact: true }).fill('장르별 필터')
+    await page.getByRole('button', { name: '분석서 저장' }).click()
+    await page.locator('.doc').filter({ hasText: '요구사항 분석' }).click()
+    const body = await modal.getByLabel('최신 본문').inputValue()
+    assert.match(body, /https:\/\/loopbox\.example\/filters · 확인일 \d{4}-\d{2}-\d{2}/)
+    assert.match(body, /https:\/\/loopbox\.example\/missing · 열지 못함/)
+    assert.match(body, /## 미결정 질문\n없음/)
+    await modal.getByLabel('닫기', { exact: true }).click()
+    await page.locator('.entry').filter({ hasText: '트랙 필터 개선' }).click()
+    await page.getByRole('heading', { name: '트랙 필터 개선' }).waitFor()
     await page.getByRole('button', { name: 'AI 세션' }).click()
     await page.getByText('새 세션', { exact: true }).click()
     await page.getByLabel('세션 유형').selectOption('lead')

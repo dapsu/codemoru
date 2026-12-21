@@ -1,3 +1,4 @@
+import analysisSchema from './008-analysis.sql?raw'
 import draftRefs from './007-draft-refs.sql?raw'
 import requests from './006-run-requests.sql?raw'
 import automation from './005-automation.sql?raw'
@@ -30,7 +31,8 @@ const migrations = [
   runs,
   automation,
   requests,
-  draftRefs
+  draftRefs,
+  analysisSchema
 ]
 
 export function openStore(mode: Mode, root: string) {

@@ -1,3 +1,4 @@
+import { analysis } from '../features/analysis/collect'
 import { classifyRequest } from '../features/agents/intent'
 import { guidance } from '../features/runs/context'
 import type { controller } from '../features/sessions/controller'
@@ -20,7 +21,7 @@ export async function studio(
   const row = store.db
     .prepare('SELECT archived FROM spaces WHERE id=? AND id=(SELECT spaceId FROM selection)')
     .get(spaceId)
-  if (!row || (row.archived && !['list', 'openAttachment'].includes(action.kind))) throw new Error('deny')
+  if (!row || (row.archived && !['list', 'openAttachment', 'openSource'].includes(action.kind))) throw new Error('deny')
   const docs = versions(store)
   function own(id: Id) {
     const v = docs.get(id)
@@ -31,6 +32,7 @@ export async function studio(
     library: library(store).list(),
     versions: docs.list(spaceId),
     guidance: guidance(store, spaceId).list(),
+    analysis: analysis(store, spaceId).view(),
     runs: runs.list(spaceId)
   })
   let saved: Id | undefined
@@ -144,6 +146,22 @@ export async function studio(
       if (!choice.canceled) docs.attach(action.id, choice.filePaths[0])
       break
     }
+    case 'saveSource':
+      analysis(store, spaceId).saveSource(action.input, action.id)
+      break
+    case 'openSource':
+      // 사용자의 기본 브라우저로 넘길 뿐 앱은 내용을 가져오거나 확인 처리하지 않는다
+      await shell.openExternal(analysis(store, spaceId).link(action.id))
+      break
+    case 'addQuestion':
+      analysis(store, spaceId).addQuestion(action.text)
+      break
+    case 'answerQuestion':
+      saved = analysis(store, spaceId).answer(action.id, action.text)
+      break
+    case 'saveAnalysis':
+      saved = analysis(store, spaceId).save(action.draft, action.decisions)
+      break
     case 'openAttachment': {
       if (await shell.openPath(docs.file(spaceId, action.id))) throw new Error('unavailable')
       break

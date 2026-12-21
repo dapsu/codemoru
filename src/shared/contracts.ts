@@ -249,10 +249,16 @@ export type StudioAction =
   | { kind: 'save'; input: ArtifactInput; previous?: Id }
   | { kind: 'approve' | 'restore' | 'attach'; id: Id }
   | { kind: 'openAttachment'; id: Id }
+  | { kind: 'saveSource'; input: SourceInput; id?: Id }
+  | { kind: 'openSource'; id: Id }
+  | { kind: 'addQuestion'; text: string }
+  | { kind: 'answerQuestion'; id: Id; text: string }
+  | { kind: 'saveAnalysis'; draft: AnalysisDraft; decisions: Id[] }
 export interface Studio {
   proposal?: RunProposal
   skills?: SkillOption[]
   runs: RunRecord[]
+  analysis: AnalysisView
   guidance: Guidance[]
   library: AgentLibrary
   markdown?: MarkdownInfo
@@ -410,4 +416,47 @@ export interface RunProposal {
   skills: (SkillOption | null)[]
   roles: AgentRole[]
   issues: string[]
+}
+export const sourceAreas = { service: '서비스 사례', technical: '기술 근거', code: '코드' }
+export const sourceStatuses = { adopted: '채택', excluded: '제외', failed: '열지 못함' }
+export interface SourceInput {
+  area: keyof typeof sourceAreas
+  /** URL 또는 파일 위치. 비어 있으면 출처 없는 추정이다. */
+  url: string
+  summary: string
+  status: keyof typeof sourceStatuses
+  reason: string
+  /** 사용자가 이 자료를 직접 열어 확인했다는 표시. 앱은 자료를 대신 열지 않는다. */
+  opened: boolean
+}
+export interface Source extends Omit<SourceInput, 'opened'> {
+  id: Id
+  spaceId: Id
+  checkedAt: string | null
+}
+export const findingKinds = { verified: '확인함', assumption: '추정', missing: '누락', excluded: '제외' }
+export type Finding = Source & { kind: keyof typeof findingKinds }
+export interface Analysis {
+  verified: Finding[]
+  assumptions: Finding[]
+  missing: Finding[]
+  excluded: Finding[]
+  decisions: Id[]
+}
+export interface AnalysisDraft {
+  scope: string
+  outOfScope: string
+  acceptance: string
+}
+export interface AnalysisQuestion {
+  id: Id
+  text: string
+  decisionId: Id | null
+}
+export interface AnalysisView {
+  sources: Source[]
+  questions: AnalysisQuestion[]
+  draft: AnalysisDraft
+  docId: Id | null
+  findings: Analysis
 }

@@ -16,6 +16,7 @@ import { state, space, run, api, busy } from '../../renderer/workspace'
 import RunTree from '../runs/RunTree.vue'
 import AgentPicker from '../agents/AgentPicker.vue'
 import Documents from '../artifacts/Documents.vue'
+import Requirements from '../analysis/Requirements.vue'
 import Modal from '../../renderer/Modal.vue'
 defineEmits<{ session: [] }>()
 const tab = ref<Stage>()
@@ -81,6 +82,7 @@ async function save() {
       <p v-if="!tasks.length" class="empty">등록된 작업이 없습니다.</p>
     </section>
     <AgentPicker v-if="picking" :initial="tab" @close="picking = false" />
+    <Requirements v-if="tab === 'analysis'" />
     <RunTree @session="$emit('session')" />
     <Documents />
     <Modal v-if="adding" title="작업 추가" @close="adding = false">
