@@ -1,0 +1,1 @@
+CREATE TABLE layouts(spaceId TEXT PRIMARY KEY REFERENCES spaces, layout TEXT NOT NULL);

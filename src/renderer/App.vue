@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { PanelLeft, PanelRight, GitBranch, FolderPlus, RefreshCw } from '@lucide/vue'
-import ChatPanel from '../features/sessions/ChatPanel.vue'
+import { PanelLeft, PanelRight, GitBranch, FolderPlus, RefreshCw, RotateCcw } from '@lucide/vue'
+import Workspace from '../features/layout/Workspace.vue'
 import NewSpace from '../features/worktrees/NewSpace.vue'
 import SpaceActions from '../features/access/SpaceActions.vue'
 import Sidebar from '../features/projects/Sidebar.vue'
-import Overview from '../features/projects/Overview.vue'
 import { api, busy, error, group, project, run, space, state } from './workspace'
 import './style.css'
 const left = ref(true)
@@ -14,17 +13,13 @@ const conversation = ref(false)
 const creating = ref(false)
 const reconnect = ref<string>()
 
-function openSession() {
-  conversation.value = true
-  right.value = true
-}
-function toggleChat() {
-  conversation.value = !conversation.value || !right.value
-  right.value = true
-}
+// 세션 탭이 열려 있으면 오른쪽 작업 환경 영역은 자리를 내준다
+const panes = ref<{ toggleSession(): void; reset(): void }>()
 function toggleDetails() {
-  right.value = conversation.value || !right.value
-  conversation.value = false
+  if (conversation.value) {
+    panes.value?.toggleSession()
+    right.value = true
+  } else right.value = !right.value
 }
 function closeSpaceDialog() {
   creating.value = false
@@ -46,7 +41,8 @@ run(api.workspace({}))
       <small>{{ project?.name || 'CodeMoru' }}　/　{{ group?.name || '그룹 없음' }}　/</small>
       <strong>{{ space?.topic || '시작하기' }}</strong>
       <button v-if="project" title="새로고침" @click="run(api.workspace({}))"><RefreshCw /></button>
-      <button v-if="space" :class="{ active: conversation && right }" @click="toggleChat">AI 세션</button>
+      <button v-if="space" title="기본 배치로 되돌리기" @click="panes?.reset()"><RotateCcw /></button>
+      <button v-if="space" :class="{ active: conversation }" @click="panes?.toggleSession()">AI 세션</button>
       <button v-if="project" title="작업 환경" @click="toggleDetails"><PanelRight /></button>
     </header>
     <div v-for="input in state.pending" :key="JSON.stringify(input)" class="row pending">
@@ -54,9 +50,14 @@ run(api.workspace({}))
       <button class="outline" @click="run(api.createSpace({ input }))">다시 시도</button>
     </div>
     <div class="panes">
-      <div class="page">
-        <Overview @session="openSession" v-if="space" :key="space.id" />
-        <article v-else class="welcome">
+      <Workspace
+        v-if="space"
+        ref="panes"
+        :key="state.mode + '/' + space.id"
+        @sessions="conversation = $event"
+      />
+      <div v-else class="page">
+        <article class="welcome">
           <FolderPlus :size="40" color="#6155de" />
           <h1>{{ project ? '첫 스페이스를 만들어 보세요' : '로컬 저장소를 등록하세요' }}</h1>
           <p>
@@ -70,10 +71,7 @@ run(api.workspace({}))
           <button v-else class="primary" @click="run(api.registerProject({}))">저장소 선택</button>
         </article>
       </div>
-      <div class="chat-pane" v-if="space && right && conversation">
-        <ChatPanel :key="space.id" @overview="conversation = false" />
-      </div>
-      <section v-else-if="project && right" class="details">
+      <section v-if="project && right && !(space && conversation)" class="details">
         <h2 class="row"><GitBranch color="#6155de" />작업 환경</h2>
         <p v-if="state.offline" class="error">저장소를 찾을 수 없습니다. 폴더를 다시 등록하세요.</p>
         <p v-if="space?.connection === 'changed'" class="error">

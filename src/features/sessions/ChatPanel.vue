@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onBeforeUnmount, shallowRef } from 'vue'
 import { Settings2, ArrowUp, Square, MessagesSquare } from '@lucide/vue'
-import { act, chat, current, chatError, labels } from './chat'
+import { act, chat, current as chosen, chatError, labels } from './chat'
 import { messages } from './handoff'
 import { state, space } from '../../renderer/workspace'
 import { classifyRequest } from '../agents/intent'
@@ -22,7 +22,14 @@ import Connections from '../billing/Connections.vue'
 import SessionList from './SessionList.vue'
 import ApprovalCard from './ApprovalCard.vue'
 
+// sessionId가 있으면 그 세션에 고정된 탭이고, 없으면 스페이스에서 선택된 세션을 따른다.
+const props = defineProps<{ sessionId?: string }>()
 const emit = defineEmits<{ overview: [] }>()
+const current = computed(() =>
+  props.sessionId ? chat.value?.sessions.find((s) => s.id === props.sessionId) : chosen.value
+)
+// 실행 제안은 선택된 세션에서만 확정할 수 있다. 나란히 연 다른 세션은 일반 대화로 보낸다.
+const primary = computed(() => !!current.value && current.value.id === chat.value?.selected)
 const response = ref('')
 function reference(event: Event) {
   const select = event.target as HTMLSelectElement
@@ -196,7 +203,7 @@ async function classify(mode: 'auto' | 'chat' | Stage) {
   )
     return
   reset()
-  const intent = classifyRequest(draft.value, s.role === 'free' ? mode : 'chat')
+  const intent = classifyRequest(draft.value, s.role === 'free' && primary.value ? mode : 'chat')
   if (intent.kind === 'chat') {
     ordinary()
     return
@@ -272,12 +279,15 @@ function key(event: KeyboardEvent) {
   <section class="chat">
     <header>
       <MessagesSquare color="#6155de" />
-      <h2>AI 세션</h2>
+      <h2>{{ sessionId ? (current?.title ?? '세션') : 'AI 세션' }}</h2>
       <small>{{ demo ? '데모' : '실사용' }}</small
       ><button v-if="!demo" title="연결 설정" @click="settings = true"><Settings2 /></button>
     </header>
     <Connections v-if="settings" :provider="current?.provider ?? 'codex'" @close="settings = false" />
-    <SessionList :busy="running || sending || !!managed" />
+    <SessionList v-if="!sessionId" :busy="running || sending || !!managed" />
+    <small v-else-if="current" class="pinned"
+      >{{ provider }} · 이 탭에 고정된 세션{{ primary ? '' : ' · 일반 대화로 보냅니다' }}</small
+    >
     <template v-if="current">
       <div ref="history" class="messages">
         <p v-if="!timeline.length && !linked.length" class="hint">
@@ -393,7 +403,12 @@ function key(event: KeyboardEvent) {
           <button v-for="(label, k) in stages" :key="k" @click="classify(k)">{{ label }}</button>
         </div>
         <div class="row">
-          <select v-if="current.role === 'free'" v-model="choice" :disabled="sending" aria-label="요청 처리">
+          <select
+            v-if="current.role === 'free' && primary"
+            v-model="choice"
+            :disabled="sending"
+            aria-label="요청 처리"
+          >
             <option value="auto">자동 추천</option>
             <option value="chat">일반 대화</option>
           </select>
@@ -475,11 +490,16 @@ function key(event: KeyboardEvent) {
         </form>
       </Modal>
     </template>
-    <p v-else class="hint">새 세션을 열어 이 스페이스에서 대화를 시작하세요.</p>
+    <p v-else class="hint">
+      {{ sessionId ? '이 세션을 찾을 수 없습니다.' : '새 세션을 열어 이 스페이스에서 대화를 시작하세요.' }}
+    </p>
     <p v-if="chatError" class="error" role="alert">{{ chatError }}</p>
   </section>
 </template>
 <style scoped>
+.pinned {
+  color: var(--muted);
+}
 .linked summary,
 .chip {
   color: var(--purple);

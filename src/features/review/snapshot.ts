@@ -94,9 +94,18 @@ export function snapshot(store: Store) {
       digest: hash.digest('hex')
     }
   }
+  // 고른 파일 하나의 기준 대비 변경 내용을 읽는다. 리뷰 대상에 들어 있는 파일만 보여 준다.
+  async function patch(spaceId: Id, baseRef: string, file?: string) {
+    const scope = await captureScope(spaceId, baseRef)
+    const chosen = file && scope.files.includes(file) ? file : ''
+    const text = chosen
+      ? await git(root(spaceId)!, 'diff', '--no-ext-diff', '--no-textconv', scope.base, '--', ':(literal)' + chosen)
+      : ''
+    return { ...scope, file: chosen, patch: text.slice(0, 200000), truncated: text.length > 200000 }
+  }
   async function candidates(spaceId: Id) {
     const path = root(spaceId)
     return path ? (await untrackedFiles(path)).readable : []
   }
-  return { captureScope, refs, root, candidates }
+  return { captureScope, refs, root, candidates, patch }
 }

@@ -12,7 +12,7 @@ export async function request(action: StudioAction) {
   const spaceId = state.value?.spaceId,
     mode = state.value?.mode
   if (!spaceId || !mode) return
-  const transient = ['listSkills', 'propose', 'cancelProposal', 'reviseProposal', 'planProposal', 'implementation', 'review', 'preview', 'compareFrames'].includes(
+  const transient = ['listSkills', 'propose', 'cancelProposal', 'reviseProposal', 'planProposal', 'implementation', 'review', 'preview', 'compareFrames', 'diff'].includes(
     action.kind
   )
   const writing = action.kind !== 'list' && !transient

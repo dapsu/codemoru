@@ -268,6 +268,7 @@ export type StudioAction =
   | { kind: 'excludeFinding'; id: Id; reason: string }
   | { kind: 'requestFix' | 'resolveFinding'; id: Id }
   | { kind: 'saveReviewReport'; reviewId: Id }
+  | { kind: 'diff'; baseRef: string; file?: string }
   | { kind: 'preview' }
   | { kind: 'addMock'; versionId: Id; label: string }
   | { kind: 'addCapture'; input: CaptureInput }
@@ -282,6 +283,7 @@ export interface Studio {
   implementation?: ImplementationView
   review?: ReviewView
   preview?: PreviewView
+  diff?: DiffView
   comparison?: FrameComparison
   taskResult?: TaskResult
   guidance: Guidance[]
@@ -711,4 +713,36 @@ export interface FrameComparison {
   /** 같은 조건의 실제 캡처 둘에서만 계산한 변경 영역 */
   cells: { x: number; y: number; width: number; height: number }[]
   ratio: number
+}
+/** 탭 하나는 배치 전체에서 한 번만 열린다. `session`은 선택된 세션을 따르고 `session:<id>`는 그 세션에 고정된다. */
+export type TabId = string
+export interface Pane {
+  id: Id
+  tabs: TabId[]
+  active: TabId
+}
+export type LayoutNode =
+  | { kind: 'pane'; pane: Pane }
+  | { kind: 'split'; direction: 'row' | 'column'; ratio: number; first: LayoutNode; second: LayoutNode }
+export interface Layout {
+  activeSpace: Id
+  root: LayoutNode
+  maximized: Id | null
+}
+export interface Bounds {
+  width: number
+  height: number
+}
+export type LayoutRequest = { mode: Mode; spaceId: Id } & (
+  | { kind: 'restore'; bounds: Bounds }
+  | { kind: 'save'; layout: Layout }
+)
+export interface LayoutBridge {
+  request(input: LayoutRequest): Promise<Layout | null>
+}
+/** 기준 브랜치 대비 변경을 읽기 전용으로 보여 주는 화면의 자료 */
+export interface DiffView extends ReviewScope {
+  file: string
+  patch: string
+  truncated: boolean
 }

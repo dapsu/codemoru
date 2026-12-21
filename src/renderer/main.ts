@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import type { Bridge, ChatBridge, StudioBridge } from '../shared/contracts'
+import type { Bridge, ChatBridge, StudioBridge, LayoutBridge } from '../shared/contracts'
 import App from './App.vue'
 
 declare global {
@@ -7,6 +7,7 @@ declare global {
     codemoru: Bridge
     chat: ChatBridge
     studio: StudioBridge
+    layout: LayoutBridge
   }
 }
 createApp(App).mount('#app')

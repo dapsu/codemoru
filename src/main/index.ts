@@ -1,5 +1,6 @@
 import { studio } from './studio'
-import type { StudioBridge } from '../shared/contracts'
+import type { StudioBridge, LayoutRequest, Layout } from '../shared/contracts'
+import { layouts } from '../features/layout/store'
 import { createClaudeAdapter } from '../features/providers/claude'
 import { claudeTransport } from '../features/providers/claudeTransport'
 import { createCodexAdapter, loginCodex } from '../features/providers/codex'
@@ -127,6 +128,20 @@ async function start() {
       return { ok: true, data: await chats.request(input) }
     } catch {
       return { ok: false, recovery: '요청을 처리할 수 없습니다. 연결과 세션 상태를 확인하세요.' }
+    }
+  })
+  // 배치 저장은 다른 요청과 겹쳐도 거절하지 않도록 따로 받는다. 화면 조작마다 조용히 불린다.
+  ipcMain.handle('codemoru:layout', (event, input: LayoutRequest): Layout | null => {
+    try {
+      if (!trustedFrame(event, win.webContents, page) || switching || input?.mode !== store.mode) return null
+      const board = layouts(store)
+      if (input.kind === 'save') {
+        board.saveLayout(input.spaceId, input.layout)
+        return null
+      }
+      return input.kind === 'restore' ? board.restoreLayout(input.spaceId, input.bounds) : null
+    } catch {
+      return null
     }
   })
   let busy = false

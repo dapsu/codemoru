@@ -1,0 +1,18 @@
+import type { InjectionKey, Ref, ShallowRef } from 'vue'
+import type { Layout, TabId } from '../../shared/contracts'
+import type { Edge } from './panes'
+
+// 패널 나무의 각 가지가 배치를 바꿀 때 쓰는 통로. 배치의 주인은 Workspace 하나다.
+export interface PaneController {
+  layout: Readonly<ShallowRef<Layout | undefined>>
+  dragging: Ref<TabId>
+  label(tab: TabId): string
+  choices(): { value: TabId; label: string }[]
+  activate(tab: TabId): void
+  open(tab: TabId, paneId?: string): void
+  close(tab: TabId): void
+  move(tab: TabId, paneId: string, edge: Edge): void
+  resize(path: ('first' | 'second')[], ratio: number): void
+  maximize(paneId: string | null): void
+}
+export const controllerKey: InjectionKey<PaneController> = Symbol('panes')

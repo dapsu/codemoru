@@ -19,3 +19,6 @@ contextBridge.exposeInMainWorld('chat', chat)
 import type { StudioBridge } from '../shared/contracts'
 const studio: StudioBridge = { request: (input) => ipcRenderer.invoke('codemoru:studio', input) }
 contextBridge.exposeInMainWorld('studio', studio)
+import type { LayoutBridge } from '../shared/contracts'
+const layout: LayoutBridge = { request: (input) => ipcRenderer.invoke('codemoru:layout', input) }
+contextBridge.exposeInMainWorld('layout', layout)

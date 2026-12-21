@@ -1,4 +1,5 @@
 import { reviews } from '../features/review/findings'
+import { snapshot as scopes } from '../features/review/snapshot'
 import { launcher, tasks } from '../features/implementation/tasks'
 import { design } from '../features/design/evidence'
 import { analysis } from '../features/analysis/collect'
@@ -25,7 +26,7 @@ export async function studio(
   const row = store.db
     .prepare('SELECT archived FROM spaces WHERE id=? AND id=(SELECT spaceId FROM selection)')
     .get(spaceId)
-  if (!row || (row.archived && !['list', 'openAttachment', 'openSource', 'implementation', 'review', 'preview', 'compareFrames'].includes(action.kind))) throw new Error('deny')
+  if (!row || (row.archived && !['list', 'openAttachment', 'openSource', 'implementation', 'review', 'preview', 'compareFrames', 'diff'].includes(action.kind))) throw new Error('deny')
   const docs = versions(store)
   function own(id: Id) {
     const v = docs.get(id)
@@ -211,6 +212,8 @@ export async function studio(
     case 'saveReviewReport':
       saved = reviews(store, spaceId).saveReport(action.reviewId)
       return { ...snapshot(), saved, review: await reviews(store, spaceId).view() }
+    case 'diff':
+      return { ...snapshot(), diff: await scopes(store).patch(spaceId, action.baseRef, action.file) }
     case 'preview':
       return { ...snapshot(), preview: frames().view() }
     case 'addMock':
