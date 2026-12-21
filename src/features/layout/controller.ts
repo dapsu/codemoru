@@ -8,6 +8,8 @@ export interface PaneController {
   dragging: Ref<TabId>
   label(tab: TabId): string
   choices(): { value: TabId; label: string }[]
+  /** 이 탭을 떼어 새 패널로 나눌 수 있는지. 탭이 하나뿐이거나 배치 한도에 닿으면 false */
+  splittable(tab: TabId, paneId: string): boolean
   activate(tab: TabId): void
   open(tab: TabId, paneId?: string): void
   close(tab: TabId): void

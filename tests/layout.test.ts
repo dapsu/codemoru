@@ -11,6 +11,7 @@ import {
   normalize,
   openTab,
   panes,
+  parseLayout,
   resize,
   visibleTabs
 } from '../src/features/layout/panes'
@@ -127,4 +128,38 @@ test('split sizes stay usable when the window shrinks and maximize survives only
   const maximized = { ...layout, maximized: target }
   expect(normalize(maximized, { ...known, bounds }).maximized).toBe(target)
   expect(closeTab(maximized, 'session').maximized).toBeNull()
+})
+
+test('layouts never grow past what the store accepts, so a save cannot be refused', () => {
+  // 새로 생긴 패널을 계속 아래로 나누면 깊이 한도에서 멈춘다
+  let chain = defaultLayout('s')
+  for (let i = 0; i < 14; i++) {
+    chain = openTab(chain, 'doc:d' + i, panes(chain).at(-1)!.id)
+    chain = moveTab(chain, 'doc:d' + i, panes(chain).at(-1)!.id, 'bottom')
+  }
+  expect(parseLayout(chain, 's')).toEqual(chain)
+  expect(panes(chain)).toHaveLength(9)
+  // 한도에 닿은 뒤의 분할은 배치를 그대로 둔다
+  const last = panes(chain).at(-1)!
+  expect(moveTab(chain, last.active, last.id, 'right')).toBe(chain)
+
+  // 한 패널의 탭도 한도까지만 열린다
+  let crowded = defaultLayout('s')
+  for (let i = 0; i < 40; i++) crowded = openTab(crowded, 'doc:t' + i)
+  expect(panes(crowded)[0].tabs).toHaveLength(30)
+  expect(parseLayout(crowded, 's')).toEqual(crowded)
+})
+
+test('opening or moving a tab outside the maximized pane ends the maximize', () => {
+  const base = moveTab(openTab(defaultLayout('s'), 'diff'), 'diff', 'p1', 'right')
+  const [left, right] = panes(base)
+  const maximized = { ...base, maximized: left.id }
+  // 최대화된 패널 안에서 여는 탭은 최대화를 유지한다
+  expect(openTab(maximized, 'doc:a', left.id).maximized).toBe(left.id)
+  expect(openTab(maximized, 'overview').maximized).toBe(left.id)
+  // 가려진 패널에 열리거나 옮겨진 탭은 보이도록 최대화를 푼다
+  expect(openTab(maximized, 'session', right.id).maximized).toBeNull()
+  expect(openTab(maximized, 'diff').maximized).toBeNull()
+  const wide = openTab(maximized, 'doc:a', left.id)
+  expect(moveTab(wide, 'doc:a', left.id, 'bottom').maximized).toBeNull()
 })

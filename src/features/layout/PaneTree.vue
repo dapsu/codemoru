@@ -97,14 +97,14 @@ function choose(event: Event, paneId: string) {
       <span class="spacer" />
       <button
         title="오른쪽으로 분리"
-        :disabled="node.pane.tabs.length < 2"
+        :disabled="!ctrl.splittable(node.pane.active, node.pane.id)"
         @click="ctrl.move(node.pane.active, node.pane.id, 'right')"
       >
         <Columns2 :size="15" />
       </button>
       <button
         title="아래로 분리"
-        :disabled="node.pane.tabs.length < 2"
+        :disabled="!ctrl.splittable(node.pane.active, node.pane.id)"
         @click="ctrl.move(node.pane.active, node.pane.id, 'bottom')"
       >
         <Rows2 :size="15" />

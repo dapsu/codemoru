@@ -7,12 +7,17 @@ const linked = ref(true)
 const baseRefs = ref<string[]>([])
 const baseRef = ref('')
 const view = shallowRef<DiffView>()
+const failed = ref(false)
 async function load(file?: string) {
   if (!baseRef.value) return
-  view.value = (await request({ kind: 'diff', baseRef: baseRef.value, file }))?.diff
+  const diff = (await request({ kind: 'diff', baseRef: baseRef.value, file }))?.diff
+  failed.value = !diff
+  if (diff) view.value = diff
 }
+// 처음 읽기가 거절되면(다른 요청과 겹친 경우 등) 기준이 비어 있다. 다시 읽기가 처음부터 다시 시작한다
 async function start() {
   const review = (await request({ kind: 'review' }))?.review
+  failed.value = !review
   if (!review) return
   linked.value = review.linked
   baseRefs.value = review.baseRefs
@@ -28,8 +33,9 @@ void start()
       <select v-if="baseRefs.length" v-model="baseRef" aria-label="비교 기준" @change="load()">
         <option v-for="name in baseRefs" :key="name" :value="name">{{ name }}</option>
       </select>
-      <button class="outline" :disabled="busy" @click="load(view?.file)">다시 읽기</button>
+      <button class="outline" :disabled="busy" @click="baseRef ? load(view?.file) : start()">다시 읽기</button>
     </header>
+    <p v-if="failed" class="error" role="alert">변경을 읽지 못했습니다. 잠시 뒤 다시 읽기를 눌러 주세요.</p>
     <p v-if="!linked" class="empty">워크트리가 연결되지 않아 변경을 읽을 수 없습니다.</p>
     <template v-else-if="view">
       <small

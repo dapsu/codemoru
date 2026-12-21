@@ -36,20 +36,42 @@ function fit(next: Layout) {
       .map((t) => t.slice(prefix.length))
   return size.width ? normalize(next, { sessions: ids('session:'), docs: ids('doc:'), bounds: size }) : next
 }
+// 선택된 세션은 'AI 세션' 탭이 보여 준다. 같은 세션의 고정 탭이 함께 열려 있으면 초안이 두 화면으로 갈리므로 고정 탭을 닫는다
+function single(next: Layout) {
+  const pinned = 'session:' + (chat.value?.selected ?? '')
+  const tabs = panes(next).flatMap((p) => p.tabs)
+  return tabs.includes('session') && tabs.includes(pinned) ? closeTab(next, pinned) : next
+}
+let revision = 0
 function update(next: Layout) {
-  layout.value = fit(next)
+  revision++
+  layout.value = fit(single(next))
   window.clearTimeout(timer)
   timer = window.setTimeout(() => void save(), 200)
 }
 const current = () => layout.value ?? defaultLayout(spaceId)
+let alive = true
+let again: number | undefined
 async function restore() {
+  window.clearTimeout(again)
+  const seen = revision
   await save()
   const restored = await window.layout.request({ mode, spaceId, kind: 'restore', bounds: bounds() })
-  if (restored) layout.value = restored
-  else if (!layout.value) layout.value = defaultLayout(spaceId)
+  if (!alive) return
+  if (seen !== revision) {
+    // 기다리는 사이 배치를 바꿨으면 받은 값은 옛것이다. 덮어쓰지 않고 조작이 멎은 뒤 다시 맞춘다
+    again = window.setTimeout(() => void restore(), 300)
+    return
+  }
+  if (restored) {
+    layout.value = restored
+    if (single(restored) !== restored) update(restored)
+  } else if (!layout.value) layout.value = defaultLayout(spaceId)
 }
 onMounted(restore)
 onBeforeUnmount(() => {
+  alive = false
+  window.clearTimeout(again)
   observer.disconnect()
   if (timer !== undefined) void save()
 })
@@ -58,6 +80,12 @@ const known = computed(() =>
   [...(chat.value?.sessions.map((s) => s.id) ?? []), '|', ...documents.value.map((v) => v.docId)].join(',')
 )
 watch(known, () => void restore())
+watch(
+  () => chat.value?.selected,
+  () => {
+    if (layout.value && single(layout.value) !== layout.value) update(layout.value)
+  }
+)
 const observer = new ResizeObserver(() => {
   if (layout.value) layout.value = fit(layout.value)
 })
@@ -96,8 +124,11 @@ const controller: PaneController = {
       { value: 'diff', label: 'Diff' },
       ...(chat.value?.sessions.map((s) => ({ value: 'session:' + s.id, label: '세션 고정 · ' + s.title })) ?? []),
       ...documents.value.map((v) => ({ value: 'doc:' + v.docId, label: '문서 · ' + v.title }))
-    ].filter((c) => !opened.has(c.value))
+    ].filter(
+      (c) => !opened.has(c.value) && !(opened.has('session') && c.value === 'session:' + chat.value?.selected)
+    )
   },
+  splittable: (tab, paneId) => moveTab(current(), tab, paneId, 'right') !== current(),
   activate: (tab) => update(openTab(current(), tab)),
   open,
   close: (tab) => update(closeTab(current(), tab)),
@@ -115,8 +146,14 @@ const shown = computed<LayoutNode | undefined>(() => {
 defineExpose({
   open,
   reset: () => update(defaultLayout(spaceId)),
-  toggleSession: () =>
-    panes(current()).some((p) => p.tabs.includes('session')) ? controller.close('session') : open('session')
+  // 세션 탭이 다른 탭이나 최대화된 패널에 가려 있으면 닫지 않고 앞으로 가져온다
+  toggleSession: () => {
+    const now = current()
+    const holder = panes(now).find((p) => p.tabs.includes('session'))
+    const visible = holder?.active === 'session' && (!now.maximized || now.maximized === holder.id)
+    if (visible) controller.close('session')
+    else open('session')
+  }
 })
 </script>
 <template>

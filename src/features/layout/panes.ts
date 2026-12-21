@@ -27,10 +27,16 @@ function map(node: LayoutNode, change: (pane: Pane) => Pane | null): LayoutNode 
   // 한쪽이 비면 남은 쪽이 그 자리를 채운다
   return first && second ? { ...node, first, second } : (first ?? second)
 }
-function finish(layout: Layout, root: LayoutNode | null): Layout {
+// shown은 방금 열거나 옮긴 탭이다. 그 탭이 최대화된 패널 밖에 놓였으면 가려지지 않도록 최대화를 푼다
+function finish(layout: Layout, root: LayoutNode | null, shown?: TabId): Layout {
   const next = { ...layout, root: root ?? leaf('p1', ['overview']) }
-  return { ...next, maximized: panes(next).some((p) => p.id === layout.maximized) ? layout.maximized : null }
+  const all = panes(next)
+  const kept = all.some((p) => p.id === layout.maximized) ? layout.maximized : null
+  const holder = shown === undefined ? undefined : all.find((p) => p.tabs.includes(shown))
+  return { ...next, maximized: holder && holder.id !== kept ? null : kept }
 }
+// 저장소가 받지 않는 배치(깊이·패널 수·탭 수 한도 초과)는 만들지 않는다. 화면과 저장된 배치가 어긋나지 않게 한다
+const storable = (next: Layout, previous: Layout) => (parseLayout(next, next.activeSpace) ? next : previous)
 const without = (pane: Pane, tab: TabId): Pane | null => {
   const index = pane.tabs.indexOf(tab)
   if (index < 0) return pane
@@ -48,11 +54,15 @@ export function openTab(layout: Layout, tab: TabId, paneId?: Id): Layout {
   const all = panes(layout)
   const holder = all.find((p) => p.tabs.includes(tab))
   const target = holder?.id ?? all.find((p) => p.id === paneId)?.id ?? all[0].id
-  return finish(
-    layout,
-    map(layout.root, (p) =>
-      p.id === target ? { ...p, tabs: p.tabs.includes(tab) ? p.tabs : [...p.tabs, tab], active: tab } : p
-    )
+  return storable(
+    finish(
+      layout,
+      map(layout.root, (p) =>
+        p.id === target ? { ...p, tabs: p.tabs.includes(tab) ? p.tabs : [...p.tabs, tab], active: tab } : p
+      ),
+      tab
+    ),
+    layout
   )
 }
 export function closeTab(layout: Layout, tab: TabId): Layout {
@@ -89,7 +99,7 @@ export function moveTab(layout: Layout, tab: TabId, paneId: Id, edge: Edge): Lay
       second: before ? kept : added
     }
   }
-  return finish(layout, place(layout.root))
+  return storable(finish(layout, place(layout.root), tab), layout)
 }
 export function resize(layout: Layout, path: ('first' | 'second')[], ratio: number): Layout {
   function change(node: LayoutNode, rest: typeof path): LayoutNode {
