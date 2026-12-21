@@ -18,6 +18,7 @@ import AgentPicker from '../agents/AgentPicker.vue'
 import Documents from '../artifacts/Documents.vue'
 import Requirements from '../analysis/Requirements.vue'
 import DesignView from '../design/DesignView.vue'
+import TaskBoard from '../implementation/TaskBoard.vue'
 import Modal from '../../renderer/Modal.vue'
 defineEmits<{ session: [] }>()
 const tab = ref<Stage>()
@@ -85,6 +86,7 @@ async function save() {
     <AgentPicker v-if="picking" :initial="tab" @close="picking = false" />
     <Requirements v-if="tab === 'analysis'" />
     <DesignView v-if="tab === 'design'" />
+    <TaskBoard v-if="tab === 'implementation'" />
     <RunTree @session="$emit('session')" />
     <Documents />
     <Modal v-if="adding" title="작업 추가" @close="adding = false">

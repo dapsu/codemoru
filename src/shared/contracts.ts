@@ -257,12 +257,19 @@ export type StudioAction =
   | { kind: 'saveEvidence'; input: EvidenceInput; id?: Id }
   | { kind: 'saveChange'; input: ChangeInput; id?: Id }
   | { kind: 'saveDesign'; draft: DesignDraft; refs: Id[] }
+  | { kind: 'implementation' }
+  | { kind: 'linkTask'; id: Id; depends: Id[] }
+  // 요청 봉투의 mode(데모·실사용)와 겹치지 않게 실행 방식은 method로 보낸다
+  | { kind: 'executeTask'; id: Id; inputVersion: Id; method: RunStep['mode']; assistant?: Assistant }
+  | { kind: 'recordCheck'; executionId: Id; input: CheckInput }
 export interface Studio {
   proposal?: RunProposal
   skills?: SkillOption[]
   runs: RunRecord[]
   analysis: AnalysisView
   design: DesignView
+  implementation?: ImplementationView
+  taskResult?: TaskResult
   guidance: Guidance[]
   library: AgentLibrary
   markdown?: MarkdownInfo
@@ -523,4 +530,71 @@ export interface DesignView {
   docId: Id | null
   previewTaskId: Id | null
   result: Design
+}
+export const checkPhases = { reproduce: '실패 재현', recheck: '재검사', review: '요구사항·품질 검토' }
+export const checkStatuses = { notRun: '미실행', passed: '통과', failed: '실패' }
+/** 앱이 읽기 전용 Git으로 읽은 워크트리 상태. digest는 변경 내용까지 반영한 지문이다. */
+export interface CodeState {
+  head: string
+  files: string[]
+  digest: string
+}
+export interface CheckInput {
+  phase: keyof typeof checkPhases
+  /** 사용자가 직접 실행한 검사 명령이나 검토 대상. 앱은 명령을 실행하지 않는다. */
+  command: string
+  /** 실행하지 않았으면 null이고 reason에 이유를 적는다. */
+  exitCode: number | null
+  reason: string
+}
+export interface CheckRecord extends CheckInput {
+  id: Id
+  status: keyof typeof checkStatuses
+  head: string | null
+  files: string[]
+  /** 기록할 때의 코드 상태가 지금과 같은지. 다르면 지난 기록이다. */
+  current: boolean
+  createdAt: string
+}
+export interface Execution {
+  id: Id
+  taskId: Id
+  inputVersion: Id
+  mode: RunStep['mode']
+  /** planned는 워크트리 없이 계획만 저장한 기록이다. */
+  status: 'planned' | 'started'
+  runId: Id | null
+  sessions: number
+  head: string | null
+  files: string[]
+  checks: CheckRecord[]
+  createdAt: string
+}
+export interface WorkItem {
+  id: Id
+  title: string
+  done: boolean
+  depends: Id[]
+  /** 아직 끝나지 않은 선행 작업 */
+  blocked: Id[]
+  executions: Execution[]
+}
+export interface ImplementationView {
+  linked: boolean
+  code: CodeState | null
+  items: WorkItem[]
+}
+/** AI 제안 실행을 함께 시작할 때의 연결과 위임할 역할 */
+export interface Assistant {
+  provider: Provider
+  model: string
+  delegated?: Id[]
+}
+export interface TaskResult {
+  status: 'started' | 'planned' | 'waiting'
+  executionId: Id | null
+  runId: Id | null
+  sessions: number
+  writes: number
+  blocked: Id[]
 }

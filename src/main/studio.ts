@@ -1,3 +1,4 @@
+import { launcher, tasks } from '../features/implementation/tasks'
 import { design } from '../features/design/evidence'
 import { analysis } from '../features/analysis/collect'
 import { classifyRequest } from '../features/agents/intent'
@@ -22,7 +23,7 @@ export async function studio(
   const row = store.db
     .prepare('SELECT archived FROM spaces WHERE id=? AND id=(SELECT spaceId FROM selection)')
     .get(spaceId)
-  if (!row || (row.archived && !['list', 'openAttachment', 'openSource'].includes(action.kind))) throw new Error('deny')
+  if (!row || (row.archived && !['list', 'openAttachment', 'openSource', 'implementation'].includes(action.kind))) throw new Error('deny')
   const docs = versions(store)
   function own(id: Id) {
     const v = docs.get(id)
@@ -38,6 +39,7 @@ export async function studio(
     runs: runs.list(spaceId)
   })
   let saved: Id | undefined
+  const board = () => tasks(store, spaceId, { launch: launcher(chats, store.mode === 'demo') })
   switch (action.kind) {
     case 'connectSkills': {
       if (store.mode !== 'live') throw new Error('deny')
@@ -173,6 +175,18 @@ export async function studio(
     case 'saveDesign':
       saved = design(store, spaceId).save(action.draft, action.refs)
       break
+    case 'implementation':
+      return { ...snapshot(), implementation: await board().view() }
+    case 'linkTask':
+      board().link(action.id, action.depends)
+      return { ...snapshot(), implementation: await board().view() }
+    case 'executeTask': {
+      const taskResult = await board().executeTask(action.id, action.inputVersion, action.method, action.assistant)
+      return { ...snapshot(), implementation: await board().view(), taskResult }
+    }
+    case 'recordCheck':
+      await board().recordCheck(action.executionId, action.input)
+      return { ...snapshot(), implementation: await board().view() }
     case 'openAttachment': {
       if (await shell.openPath(docs.file(spaceId, action.id))) throw new Error('unavailable')
       break
