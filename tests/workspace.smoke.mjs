@@ -260,6 +260,11 @@ esac
     await pane('p2').getByLabel('탭 열기').selectOption({ label: '세션 고정 · 통계 대화' })
     const pinnedTab = pane('p2').getByRole('tab', { name: '통계 대화' })
     await pinnedTab.waitFor()
+    // The selected session already shows in the AI 세션 tab, so it cannot be pinned a second time.
+    assert.equal(
+      await pane('p2').getByLabel('탭 열기').locator('option', { hasText: '세션 고정 · 통계 검토' }).count(),
+      0
+    )
     const target = await pane('p2').boundingBox()
     await pinnedTab.hover()
     await page.mouse.down()
@@ -285,6 +290,14 @@ esac
     assert.equal(await draftIn('p3').inputValue(), '대화 초안')
     await pane('p3').getByTitle('원래 크기로').click()
     assert.equal(await page.locator('[data-pane]').count(), 3)
+    // While another pane is maximized the AI 세션 tab is hidden: the top button shows it, not closes it.
+    await pane('p3').getByTitle('최대화').click()
+    assert.equal(await page.locator('[data-pane]').count(), 1)
+    await page.getByRole('button', { name: 'AI 세션' }).click()
+    await pane('p2').getByRole('tab', { name: 'AI 세션', selected: true }).waitFor()
+    assert.equal(await page.locator('[data-pane]').count(), 3)
+    assert.equal(await page.locator('.chat').count(), 2)
+    assert.equal(await draftIn('p2').inputValue(), '검토 초안')
     await pane('p1').getByLabel('탭 열기').selectOption({ label: 'Diff' })
     await pane('p1').getByText('워크트리가 연결되지 않아 변경을 읽을 수 없습니다.').waitFor()
     await pane('p1').getByLabel('탭 열기').selectOption({ label: '문서 · 요구사항 분석' })
@@ -339,7 +352,7 @@ esac
     await page.getByLabel('세션 선택').selectOption({ index: 1 })
     await page.getByText('Claude · 대표', { exact: true }).waitFor()
   })
-  await check(async (page) => {
+  await check(async (page, app) => {
     // T19: the session pane that was open before the restart comes back without a click
     await page.locator('[data-pane]').first().waitFor()
     assert.equal(await page.locator('.chat').count(), 1)
@@ -353,8 +366,13 @@ esac
     assert.equal(await pane('p3').getByLabel('메시지', { exact: true }).inputValue(), '대화 초안')
     assert.equal(await pane('p1').getByRole('tab', { selected: true }).innerText(), '개요')
     assert.equal(await pane('p1').getByRole('tab').count(), 3)
-    // Deleting the pinned session removes only its tab, and the default layout brings one pane back.
+    // Selecting the pinned session moves it into the AI 세션 tab and closes its pinned tab, so one
+    // session never has two drafts on screen. Deleting it then leaves the other session's draft alone.
     await pane('p2').getByLabel('세션 선택').selectOption({ index: 0 })
+    await page.locator('[data-pane="p3"]').waitFor({ state: 'detached' })
+    assert.equal(await page.locator('[data-pane]').count(), 2)
+    assert.equal(await page.locator('.chat').count(), 1)
+    assert.equal(await pane('p2').getByLabel('메시지', { exact: true }).inputValue(), '대화 초안')
     await pane('p2').getByRole('button', { name: '세션 삭제', exact: true }).click()
     await page.getByRole('button', { name: '삭제', exact: true }).click()
     await page.locator('[data-pane="p3"]').waitFor({ state: 'detached' })
@@ -362,6 +380,27 @@ esac
     assert.equal(await pane('p2').getByLabel('메시지', { exact: true }).inputValue(), '검토 초안')
     await page.getByTitle('기본 배치로 되돌리기').click()
     assert.equal(await page.locator('[data-pane]').count(), 1)
+    assert.equal(await page.getByRole('tab').count(), 1)
+    // Hold back the answer to a restore so that a tab opened meanwhile races with it.
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = ipcMain._invokeHandlers
+      const original = handlers.get('codemoru:layout')
+      handlers.set('codemoru:layout', async (event, input) => {
+        const result = await original(event, input)
+        if (input?.kind === 'restore') await new Promise((resolve) => setTimeout(resolve, 700))
+        return result
+      })
+      globalThis.restoreLayoutHandler = () => handlers.set('codemoru:layout', original)
+    })
+    await page.getByText('문서 추가', { exact: true }).click()
+    await page.getByLabel('문서명').fill('경합 확인')
+    await page.getByText('문서 저장', { exact: true }).click()
+    await pane('p1').getByLabel('탭 열기').selectOption({ label: 'Diff' })
+    await pane('p1').getByRole('tab', { name: 'Diff' }).waitFor()
+    await page.waitForTimeout(2600)
+    assert.equal(await pane('p1').getByRole('tab', { name: 'Diff' }).count(), 1, '늦게 온 복원이 새 탭을 지우지 않는다')
+    await app.evaluate(() => globalThis.restoreLayoutHandler())
+    await page.getByTitle('기본 배치로 되돌리기').click()
     assert.equal(await page.getByRole('tab').count(), 1)
     await page.locator('.entry').filter({ hasText: '트랙 필터 개선' }).click()
     await page.getByRole('heading', { name: '트랙 필터 개선' }).waitFor()
@@ -536,7 +575,7 @@ esac
     await message.fill('보존할 초안')
     await page.getByLabel('산출물 참조', { exact: true }).selectOption({ index: 1 })
   })
-  await check(async (page) => {
+  await check(async (page, app) => {
     await page.locator('[data-pane]').first().waitFor()
     assert.equal(await page.locator('.chat').count(), 1)
     await page.getByText('실행 결과 열기 · 4/4').waitFor()
@@ -691,7 +730,31 @@ esac
     assert.equal(execFileSync('git', ['-C', path, 'rev-list', '--all', '--count']).toString(), commits)
     // T19: the Diff tab reads the linked worktree against the base branch and writes nothing
     const main = page.locator('[data-pane]').first()
+    // Keep the main process busy with a file dialog so the tab's first read is refused, then retry.
+    await app.evaluate(({ dialog }) => {
+      dialog.showOpenDialog = () =>
+        new Promise((resolve) => {
+          globalThis.releaseDialog = () => resolve({ canceled: true, filePaths: [] })
+        })
+    })
+    const held = page.evaluate(async () => {
+      const { data } = await window.codemoru.workspace({})
+      const input = { label: 'x', viewport: 'x', browser: 'x', data: 'x', login: 'x' }
+      return window.studio.request({ kind: 'addCapture', input, mode: data.mode, spaceId: data.spaceId })
+    })
+    while (!(await app.evaluate(() => typeof globalThis.releaseDialog === 'function'))) await page.waitForTimeout(50)
     await main.getByLabel('탭 열기').selectOption({ label: 'Diff' })
+    await main.getByText('변경을 읽지 못했습니다.').waitFor()
+    assert.equal(await main.getByLabel('비교 기준').count(), 0)
+    await app.evaluate(() => globalThis.releaseDialog())
+    await held
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+    }, repo)
+    if (await page.locator('.toast button').count()) await page.locator('.toast button').click()
+    await main.getByRole('button', { name: '다시 읽기' }).click()
+    await main.getByLabel('비교 기준').waitFor()
+    assert.equal(await main.getByText('변경을 읽지 못했습니다.').count(), 0)
     assert.equal(await main.getByLabel('비교 기준').inputValue(), 'main')
     await main.getByRole('button', { name: 'README.md', exact: true }).click()
     await main.locator('pre').filter({ hasText: '+리뷰 뒤 수정' }).waitFor()
