@@ -268,6 +268,11 @@ export type StudioAction =
   | { kind: 'excludeFinding'; id: Id; reason: string }
   | { kind: 'requestFix' | 'resolveFinding'; id: Id }
   | { kind: 'saveReviewReport'; reviewId: Id }
+  | { kind: 'preview' }
+  | { kind: 'addMock'; versionId: Id; label: string }
+  | { kind: 'addCapture'; input: CaptureInput }
+  | { kind: 'compareFrames'; left: Id; right: Id }
+  | { kind: 'addFeedback'; frameId: Id; text: string; sessionId?: Id }
 export interface Studio {
   proposal?: RunProposal
   skills?: SkillOption[]
@@ -276,6 +281,8 @@ export interface Studio {
   design: DesignView
   implementation?: ImplementationView
   review?: ReviewView
+  preview?: PreviewView
+  comparison?: FrameComparison
   taskResult?: TaskResult
   guidance: Guidance[]
   library: AgentLibrary
@@ -661,4 +668,47 @@ export interface ReviewView {
   state: keyof typeof reviewStates
   stale: boolean
   roles: { role: Id; reason: string }[]
+}
+export const frameVerdicts = {
+  draft: '시안 비교 · 실제 화면 검증 아님',
+  comparable: '같은 조건의 실제 화면',
+  unverified: '미확인'
+}
+/** 실제 화면을 찍은 조건. 네 값이 모두 같아야 두 캡처를 비교할 수 있다. */
+export interface CaptureInput {
+  label: string
+  viewport: string
+  browser: string
+  data: string
+  login: string
+}
+export interface Frame extends CaptureInput {
+  id: Id
+  spaceId: Id
+  /** mock은 격리 영역에서 실행하는 설계 시안, actual은 사용자가 제공한 실제 화면 캡처다. */
+  kind: 'mock' | 'actual'
+  versionId: Id | null
+  captured: boolean
+  width: number | null
+  height: number | null
+  createdAt: string
+}
+export interface PreviewFeedback {
+  id: Id
+  frameId: Id
+  versionId: Id
+  sessionId: Id | null
+  text: string
+  createdAt: string
+}
+export interface PreviewView {
+  frames: Frame[]
+  feedback: PreviewFeedback[]
+}
+export interface FrameComparison {
+  verdict: keyof typeof frameVerdicts
+  reason: string
+  /** 같은 조건의 실제 캡처 둘에서만 계산한 변경 영역 */
+  cells: { x: number; y: number; width: number; height: number }[]
+  ratio: number
 }

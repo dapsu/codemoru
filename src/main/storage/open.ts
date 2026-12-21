@@ -1,3 +1,4 @@
+import previewSchema from './012-preview.sql?raw'
 import reviewSchema from './011-review.sql?raw'
 import implementationSchema from './010-implementation.sql?raw'
 import designSchema from './009-design.sql?raw'
@@ -38,7 +39,8 @@ const migrations = [
   analysisSchema,
   designSchema,
   implementationSchema,
-  reviewSchema
+  reviewSchema,
+  previewSchema
 ]
 
 export function openStore(mode: Mode, root: string) {

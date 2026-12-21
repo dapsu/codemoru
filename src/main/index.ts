@@ -5,7 +5,9 @@ import { claudeTransport } from '../features/providers/claudeTransport'
 import { createCodexAdapter, loginCodex } from '../features/providers/codex'
 import { codexTransport } from '../features/providers/codexTransport'
 import { controller } from '../features/sessions/controller'
-import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell, protocol } from 'electron'
+import { allowRequest, mockResponse, parsePreviewUrl, scheme } from '../features/preview/isolated'
+import { owner, previews } from '../features/preview/capture'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
@@ -45,6 +47,9 @@ const recovery: Record<string, string> = {
   base: '기준 브랜치를 다시 선택하세요.'
 }
 
+// 시안과 캡처는 앱 페이지와 다른 출처에서 내준다. 앱이 준비되기 전에 등록해야 한다.
+protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }])
+
 async function start() {
   const root = app.getPath('userData')
   const profile = join(root, 'profile')
@@ -68,6 +73,28 @@ async function start() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   win.webContents.session.setPermissionRequestHandler((_contents, _permission, reply) => reply(false))
+  // 앱 창은 자신의 화면 파일과 미리 보기 주소만 불러온다. 제공사 통신은 이 세션을 쓰지 않는다.
+  const assets = join(__dirname, '../renderer')
+  win.webContents.session.webRequest.onBeforeRequest((details, respond) =>
+    respond({ cancel: !allowRequest(details.url, assets) })
+  )
+  win.webContents.session.protocol.handle(scheme, (request) => {
+    try {
+      const target = parsePreviewUrl(request.url.replace(/\/$/, ''))
+      if (!target) throw new Error('deny')
+      const preview = previews(store, owner(store, target.id))
+      if (target.kind === 'mock') {
+        const { body, headers } = mockResponse(preview.mock(target.id))
+        return new Response(body, { headers })
+      }
+      const { body, type } = preview.capture(target.id)
+      return new Response(new Uint8Array(body), {
+        headers: { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' }
+      })
+    } catch {
+      return new Response('', { status: 404 })
+    }
+  })
   const notify = () => {
     if (!win.isDestroyed() && win.webContents.getURL() === page) win.webContents.send('codemoru:changed')
   }

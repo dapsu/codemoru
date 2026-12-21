@@ -8,7 +8,8 @@ import type { controller } from '../features/sessions/controller'
 import { library } from '../features/agents/library'
 import { basename } from 'node:path'
 import { markdown, readMarkdown } from '../features/artifacts/markdown'
-import { dialog, shell, type BrowserWindow } from 'electron'
+import { dialog, nativeImage, shell, type BrowserWindow } from 'electron'
+import { diffRegions, previews } from '../features/preview/capture'
 import type { Studio, StudioAction, Id } from '../shared/contracts'
 import { versions } from '../features/artifacts/versions'
 import type { Store } from './storage/open'
@@ -24,7 +25,7 @@ export async function studio(
   const row = store.db
     .prepare('SELECT archived FROM spaces WHERE id=? AND id=(SELECT spaceId FROM selection)')
     .get(spaceId)
-  if (!row || (row.archived && !['list', 'openAttachment', 'openSource', 'implementation', 'review'].includes(action.kind))) throw new Error('deny')
+  if (!row || (row.archived && !['list', 'openAttachment', 'openSource', 'implementation', 'review', 'preview', 'compareFrames'].includes(action.kind))) throw new Error('deny')
   const docs = versions(store)
   function own(id: Id) {
     const v = docs.get(id)
@@ -40,6 +41,8 @@ export async function studio(
     runs: runs.list(spaceId)
   })
   let saved: Id | undefined
+  const frames = () =>
+    previews(store, spaceId, { measure: (path) => nativeImage.createFromPath(path).getSize() })
   const board = () => tasks(store, spaceId, { launch: launcher(chats, store.mode === 'demo') })
   switch (action.kind) {
     case 'connectSkills': {
@@ -208,6 +211,45 @@ export async function studio(
     case 'saveReviewReport':
       saved = reviews(store, spaceId).saveReport(action.reviewId)
       return { ...snapshot(), saved, review: await reviews(store, spaceId).view() }
+    case 'preview':
+      return { ...snapshot(), preview: frames().view() }
+    case 'addMock':
+      frames().addMock(action.versionId, action.label)
+      return { ...snapshot(), preview: frames().view() }
+    case 'addCapture': {
+      const choice = await dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        title: '실제 화면 캡처 선택',
+        filters: [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+      })
+      if (!choice.canceled) frames().addCapture(choice.filePaths[0], action.input)
+      return { ...snapshot(), preview: frames().view() }
+    }
+    case 'compareFrames': {
+      const verdict = frames().verdict(action.left, action.right)
+      const comparison = { verdict, reason: '', cells: [], ratio: 0 } as NonNullable<Studio['comparison']>
+      if (verdict === 'draft') comparison.reason = '시안은 실제 화면이 아닙니다. 구현 결과의 검증으로 쓰지 마세요.'
+      else if (verdict === 'unverified')
+        comparison.reason = '뷰포트, 브라우저, 테스트 데이터, 로그인 상태가 모두 같은 실제 캡처 둘이 필요합니다.'
+      else {
+        // 변경 영역은 같은 조건, 같은 크기의 실제 캡처 둘에서만 계산한다
+        const [a, b] = [action.left, action.right].map((id) =>
+          nativeImage.createFromPath(frames().capture(id).path)
+        )
+        const size = a.getSize(),
+          other = b.getSize()
+        if (!size.width || size.width !== other.width || size.height !== other.height) {
+          comparison.verdict = 'unverified'
+          comparison.reason = '두 캡처의 크기가 달라 같은 조건으로 볼 수 없습니다.'
+        } else Object.assign(comparison, diffRegions(a.toBitmap(), b.toBitmap(), size.width, size.height))
+      }
+      return { ...snapshot(), preview: frames().view(), comparison }
+    }
+    case 'addFeedback':
+      if (action.sessionId && runs.locked(action.sessionId)) throw new Error('busy')
+      frames().addFeedback(action.frameId, action.text, action.sessionId)
+      if (action.sessionId) chats.suggestions.invalidate(action.sessionId)
+      return { ...snapshot(), preview: frames().view() }
     case 'openAttachment': {
       if (await shell.openPath(docs.file(spaceId, action.id))) throw new Error('unavailable')
       break

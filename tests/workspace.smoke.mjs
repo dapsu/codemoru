@@ -5,6 +5,50 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { crc32, deflateSync } from 'node:zlib'
+
+// A 32x32 white PNG, optionally with one red pixel, for capture comparison.
+function png(marked) {
+  const size = 32
+  const raw = Buffer.alloc(size * (size * 4 + 1), 255)
+  for (let y = 0; y < size; y++) raw[y * (size * 4 + 1)] = 0
+  if (marked) raw.set([255, 0, 0, 255], 17 * (size * 4 + 1) + 1 + 20 * 4)
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const head = Buffer.alloc(4)
+    head.writeUInt32BE(data.length)
+    const tail = Buffer.alloc(4)
+    tail.writeUInt32BE(crc32(body))
+    return Buffer.concat([head, body, tail])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(size, 0)
+  header.writeUInt32BE(size, 4)
+  header.set([8, 6, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0))
+  ])
+}
+const mockHtml = `<button id="jazz" onclick="document.getElementById('out').textContent='재즈 선택'">재즈</button>
+<p id="out">전체</p><pre id="probe"></pre><img src="https://loopbox.example/x.png">
+<script>
+const r = { studio: typeof window.studio, codemoru: typeof window.codemoru, chat: typeof window.chat, require: typeof window.require }
+try { r.parent = String(parent.document.title) } catch { r.parent = 'blocked' }
+try { r.storage = String(localStorage.length) } catch { r.storage = 'blocked' }
+try { r.open = window.open('https://loopbox.example/') ? 'opened' : 'blocked' } catch { r.open = 'blocked' }
+try { r.eval = String(eval('1')) } catch { r.eval = 'blocked' }
+Promise.allSettled([
+  fetch('https://loopbox.example/a'),
+  fetch('file:///etc/hosts'),
+  fetch('codemoru-preview://mock/x')
+]).then((s) => {
+  r.fetch = s.map((x) => x.status).join(',')
+  document.getElementById('probe').textContent = JSON.stringify(r)
+})
+</script>`
 
 const dir = mkdtempSync(join(tmpdir(), 'Loopbox '))
 const repo = join(dir, '음악 저장소')
@@ -111,6 +155,77 @@ esac
     )
     await modal.getByLabel('닫기', { exact: true }).click()
     assert.equal(await page.locator('.task').filter({ hasText: '시안 제작' }).count(), 0)
+    // T18: the mock runs isolated, a capture pair is comparable only under equal conditions
+    await page.getByText('문서 추가', { exact: true }).click()
+    await modal.getByLabel('문서명').fill('필터 시안')
+    await modal.getByLabel('본문', { exact: true }).fill(mockHtml)
+    await modal.getByText('문서 저장', { exact: true }).click()
+    await page.getByRole('button', { name: '시안 등록' }).click()
+    await modal.getByLabel('시안 문서').selectOption({ label: '필터 시안 · v1' })
+    await modal.getByLabel('시안 이름').fill('장르 탭 시안')
+    await modal.getByRole('button', { name: '시안 등록' }).click()
+    const mockFrame = page.frameLocator('iframe')
+    await mockFrame.locator('#jazz').click()
+    assert.equal(await mockFrame.locator('#out').innerText(), '재즈 선택')
+    await mockFrame.locator('#probe').filter({ hasText: 'fetch' }).waitFor()
+    assert.deepEqual(JSON.parse(await mockFrame.locator('#probe').innerText()), {
+      studio: 'undefined',
+      codemoru: 'undefined',
+      chat: 'undefined',
+      require: 'undefined',
+      parent: 'blocked',
+      storage: 'blocked',
+      open: 'blocked',
+      // Only the policy sent with the mock itself forbids eval, so this shows that policy is in force.
+      eval: 'blocked',
+      fetch: 'rejected,rejected,rejected'
+    })
+    await page.getByText('미확인', { exact: true }).waitFor()
+    // The window's own session refuses anything but app assets, whatever a page asks for.
+    const blocked = await app.evaluate(async ({ BrowserWindow }) => {
+      try {
+        await BrowserWindow.getAllWindows()[0].webContents.session.fetch('https://loopbox.example/')
+        return 'sent'
+      } catch (error) {
+        return String(error)
+      }
+    })
+    assert.match(blocked, /ERR_BLOCKED_BY_CLIENT/)
+    const shots = { 현재: [false, '로그인 안 함'], '구현 후': [true, '로그인 안 함'], 관리자: [true, '관리자'] }
+    for (const [name, [marked, login]] of Object.entries(shots)) {
+      const file = join(dir, name + '.png')
+      writeFileSync(file, png(marked))
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+      }, file)
+      await page.getByRole('button', { name: '실제 캡처 추가' }).click()
+      await modal.getByLabel('화면 이름').fill(name)
+      await modal.getByLabel('테스트 데이터').fill('예시')
+      await modal.getByLabel('로그인 상태').fill(login)
+      await modal.getByLabel('뷰포트').fill('32x32')
+      await modal.getByLabel('브라우저').fill('Chrome 140')
+      await modal.getByRole('button', { name: '캡처 파일 선택' }).click()
+      await page.getByLabel('왼쪽').locator('option', { hasText: '실제 · ' + name }).waitFor({ state: 'attached' })
+    }
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+    }, repo)
+    const verdict = page.locator('[data-verdict]')
+    await page.getByLabel('오른쪽').selectOption({ label: '실제 · 현재' })
+    await page.locator('[data-verdict="draft"]').waitFor()
+    assert.match(await verdict.innerText(), /시안 비교 · 실제 화면 검증 아님/)
+    await page.getByLabel('왼쪽').selectOption({ label: '실제 · 현재' })
+    await page.getByLabel('오른쪽').selectOption({ label: '실제 · 구현 후' })
+    await page.locator('[data-verdict="comparable"]').waitFor()
+    assert.match(await verdict.innerText(), /변경 영역 1곳 · 화면의 25%/)
+    assert.equal(await page.locator('.shot i').count(), 1)
+    await page.getByLabel('오른쪽').selectOption({ label: '실제 · 관리자' })
+    await page.locator('[data-verdict="unverified"]').waitFor()
+    assert.equal(await page.locator('.shot i').count(), 0)
+    await page.getByLabel('피드백', { exact: true }).fill('탭 간격을 넓혀 주세요')
+    await page.getByRole('button', { name: '피드백 기록' }).click()
+    await page.getByText('탭 간격을 넓혀 주세요').waitFor()
+    await page.getByText('기록만', { exact: true }).waitFor()
     // T16: without a worktree only the plan is saved and a check cannot be recorded as run
     await page.getByRole('button', { name: '구현', exact: true }).click()
     await page.getByTitle('작업 추가').click()
