@@ -262,6 +262,12 @@ export type StudioAction =
   // 요청 봉투의 mode(데모·실사용)와 겹치지 않게 실행 방식은 method로 보낸다
   | { kind: 'executeTask'; id: Id; inputVersion: Id; method: RunStep['mode']; assistant?: Assistant }
   | { kind: 'recordCheck'; executionId: Id; input: CheckInput }
+  | { kind: 'review'; performance?: boolean; security?: boolean }
+  | { kind: 'startReview'; baseRef: string; untracked: string[] }
+  | { kind: 'saveFinding'; reviewId: Id; input: FindingInput; id?: Id }
+  | { kind: 'excludeFinding'; id: Id; reason: string }
+  | { kind: 'requestFix' | 'resolveFinding'; id: Id }
+  | { kind: 'saveReviewReport'; reviewId: Id }
 export interface Studio {
   proposal?: RunProposal
   skills?: SkillOption[]
@@ -269,6 +275,7 @@ export interface Studio {
   analysis: AnalysisView
   design: DesignView
   implementation?: ImplementationView
+  review?: ReviewView
   taskResult?: TaskResult
   guidance: Guidance[]
   library: AgentLibrary
@@ -597,4 +604,61 @@ export interface TaskResult {
   sessions: number
   writes: number
   blocked: Id[]
+}
+export const severities = { critical: '치명', major: '중요', minor: '경미' }
+export const findingCategories = { spec: '요구사항', quality: '품질·회귀' }
+export const findingStatuses = {
+  open: '열림',
+  excluded: '제외',
+  fixRequested: '수정 요청',
+  resolved: '재검토에서 해결'
+}
+/** 리뷰를 시작할 때 읽은 대상. digest는 기준 대비 인덱스·작업 파일과 고른 미추적 파일의 내용 지문이다. */
+export interface ReviewScope {
+  baseRef: string
+  base: string
+  head: string
+  files: string[]
+  untracked: string[]
+  /** 내용을 읽지 않아 리뷰가 확인하지 않은 파일과 그 이유 */
+  skipped: { path: string; reason: string }[]
+  digest: string
+}
+export interface FindingInput {
+  category: keyof typeof findingCategories
+  severity: keyof typeof severities
+  location: string
+  evidence: string
+}
+export interface ReviewFinding extends FindingInput {
+  id: Id
+  reviewId: Id
+  status: keyof typeof findingStatuses
+  /** 제외한 이유 */
+  reason: string
+  taskId: Id | null
+  resolvedIn: Id | null
+}
+export interface Review extends ReviewScope {
+  id: Id
+  previousId: Id | null
+  createdAt: string
+  findings: ReviewFinding[]
+}
+export const reviewStates = {
+  none: '리뷰 없음',
+  current: '현재 코드 기준',
+  changed: '갱신 필요',
+  unreadable: '대상 확인 불가'
+}
+export interface ReviewView {
+  linked: boolean
+  baseRefs: string[]
+  suggestedBase: string
+  /** 지금 내용을 읽을 수 있는 미추적 파일 */
+  candidates: string[]
+  reviews: Review[]
+  state: keyof typeof reviewStates
+  stale: boolean
+  roles: { role: Id; reason: string }[]
 }

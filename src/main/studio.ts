@@ -1,3 +1,4 @@
+import { reviews } from '../features/review/findings'
 import { launcher, tasks } from '../features/implementation/tasks'
 import { design } from '../features/design/evidence'
 import { analysis } from '../features/analysis/collect'
@@ -23,7 +24,7 @@ export async function studio(
   const row = store.db
     .prepare('SELECT archived FROM spaces WHERE id=? AND id=(SELECT spaceId FROM selection)')
     .get(spaceId)
-  if (!row || (row.archived && !['list', 'openAttachment', 'openSource', 'implementation'].includes(action.kind))) throw new Error('deny')
+  if (!row || (row.archived && !['list', 'openAttachment', 'openSource', 'implementation', 'review'].includes(action.kind))) throw new Error('deny')
   const docs = versions(store)
   function own(id: Id) {
     const v = docs.get(id)
@@ -187,6 +188,26 @@ export async function studio(
     case 'recordCheck':
       await board().recordCheck(action.executionId, action.input)
       return { ...snapshot(), implementation: await board().view() }
+    case 'review':
+      return { ...snapshot(), review: await reviews(store, spaceId).view(action) }
+    case 'startReview':
+      await reviews(store, spaceId).start(action.baseRef, action.untracked)
+      return { ...snapshot(), review: await reviews(store, spaceId).view() }
+    case 'saveFinding':
+      reviews(store, spaceId).saveFinding(action.reviewId, action.input, action.id)
+      return { ...snapshot(), review: await reviews(store, spaceId).view() }
+    case 'excludeFinding':
+      reviews(store, spaceId).exclude(action.id, action.reason)
+      return { ...snapshot(), review: await reviews(store, spaceId).view() }
+    case 'requestFix':
+      reviews(store, spaceId).requestFix(action.id)
+      return { ...snapshot(), review: await reviews(store, spaceId).view() }
+    case 'resolveFinding':
+      reviews(store, spaceId).resolve(action.id)
+      return { ...snapshot(), review: await reviews(store, spaceId).view() }
+    case 'saveReviewReport':
+      saved = reviews(store, spaceId).saveReport(action.reviewId)
+      return { ...snapshot(), saved, review: await reviews(store, spaceId).view() }
     case 'openAttachment': {
       if (await shell.openPath(docs.file(spaceId, action.id))) throw new Error('unavailable')
       break

@@ -21,7 +21,9 @@ const builtins: AgentRole[] = [
   ['tester', '테스트 담당', '경계 조건과 회귀 테스트를 설계하세요.'],
   ['spec-review', '요구사항 검토', '요구사항 누락과 모순을 근거와 함께 찾으세요.'],
   ['quality-review', '품질 검토', '회귀 위험과 코드 품질을 검토하세요.'],
-  ['ui-review', 'UI 검토', '사용 흐름과 접근성을 검토하세요.']
+  ['ui-review', 'UI 검토', '사용 흐름과 접근성을 검토하세요.'],
+  ['performance-review', '성능 검토', '변경이 응답 시간과 자원 사용에 주는 영향을 근거와 함께 검토하세요.'],
+  ['security-review', '보안 검토', '입력 검증, 권한, 비밀 정보 노출 위험을 근거와 함께 검토하세요.']
 ].map(([id, name, instructions]) => ({
   id,
   name,

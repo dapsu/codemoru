@@ -19,6 +19,7 @@ import Documents from '../artifacts/Documents.vue'
 import Requirements from '../analysis/Requirements.vue'
 import DesignView from '../design/DesignView.vue'
 import TaskBoard from '../implementation/TaskBoard.vue'
+import ReviewView from '../review/ReviewView.vue'
 import Modal from '../../renderer/Modal.vue'
 defineEmits<{ session: [] }>()
 const tab = ref<Stage>()
@@ -87,6 +88,7 @@ async function save() {
     <Requirements v-if="tab === 'analysis'" />
     <DesignView v-if="tab === 'design'" />
     <TaskBoard v-if="tab === 'implementation'" />
+    <ReviewView v-if="tab === 'review'" />
     <RunTree @session="$emit('session')" />
     <Documents />
     <Modal v-if="adding" title="작업 추가" @close="adding = false">

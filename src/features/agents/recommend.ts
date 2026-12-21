@@ -71,7 +71,9 @@ function mapped(role: string, debug: boolean) {
     tester: 'test-driven-development',
     'quality-review': 'verification-before-completion',
     'spec-review': 'verification-before-completion',
-    'ui-review': 'verification-before-completion'
+    'ui-review': 'verification-before-completion',
+    'performance-review': 'verification-before-completion',
+    'security-review': 'verification-before-completion'
   }
   return names[role] ? 'local:1:' + names[role] : ''
 }
